@@ -9,6 +9,7 @@ Thumbs.db
 
 # Build staging
 dist/_*/
+build/
 
 # Compiler junk
 *.obj

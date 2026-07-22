@@ -3,10 +3,11 @@
 
 Install
 -------
-1. Download the latest Windows zip from GitHub Releases (or Gumroad).
-2. Unzip → run ShaderImporter-Setup.exe
-3. Quit Resolume completely → reopen Resolume 6+
-4. Add source: ShaderToy v4
+Windows: unzip ShaderImporter-Windows.zip → run ShaderImporter-Setup.exe
+Mac: unzip ShaderImporter-Mac.zip → in Terminal run ./install.sh
+
+Then quit Resolume completely → reopen Resolume 6+
+Add source: ShaderToy v4
 
 First test
 ----------
@@ -19,15 +20,16 @@ Load a Shadertoy shader
 2. Copy the Image-pass GLSL into a .glsl or .txt file
 3. In ShaderToy v4:
    - Browse shader, or
-   - Paste path (Shift+Right-click file → Copy as path → paste)
+   - Paste path (copy the full file path → paste)
 
 Samples install to:
-  Documents\ShaderImporter Samples\
+  Documents/ShaderImporter Samples/
 
 If it fails
 -----------
 - Help → About: Arena/Avenue 6+, 64-bit
-- ShadertoyLoader4.dll in Documents\Resolume Arena\Extra Effects
-- Unblock the DLL if Windows marked it (Properties → Unblock)
+- Plugin file in Documents/Resolume Arena/Extra Effects
+- Windows: Unblock the DLL if needed (Properties → Unblock)
+- Mac: Right-click .bundle → Open, or re-run install.sh (clears quarantine)
 - Red/dark frame = compile fail — try Apollonian first
 - Paste path must be a real file, not a folder or zip

@@ -5,16 +5,24 @@ Resolume FFGL plugin that loads [Shadertoy](https://www.shadertoy.com/)-style GL
 | | |
 |---|---|
 | In Resolume | **ShaderToy v4** (`STO4`) |
-| Host | Arena / Avenue **6+**, 64-bit Windows |
+| Host | Arena / Avenue **6+** |
+| Platforms | **Windows** + **Mac** (64-bit) |
 | Version | [VERSION](VERSION) · [Releases](https://github.com/joshuagwatts/ShaderImporter/releases) |
 
 ## Download / install
 
-1. Get the latest **Windows zip** from [Releases](https://github.com/joshuagwatts/ShaderImporter/releases/latest).
-2. Unzip → run **`ShaderImporter-Setup.exe`**.
-3. Quit Resolume fully → reopen → add source **ShaderToy v4**.
+Get the latest zip from [Releases](https://github.com/joshuagwatts/ShaderImporter/releases/latest):
 
-That same zip is what you upload to Gumroad.
+| OS | File |
+|---|---|
+| Windows | `ShaderImporter-Windows.zip` → run **ShaderImporter-Setup.exe** |
+| Mac | `ShaderImporter-Mac.zip` → run **`./install.sh`** in Terminal |
+
+Then quit Resolume fully → reopen → add source **ShaderToy v4**.
+
+Ignore anything labeled **Source code** on the release page.
+
+Same zips are what you upload to Gumroad.
 
 ## Load shaders
 
@@ -25,19 +33,22 @@ See [docs/HOW-TO-LOAD.txt](docs/HOW-TO-LOAD.txt).
 ## Repo
 
 ```
-plugin-src/     Plugin source snapshot
-payload/        Built DLL + sample GLSL
-installer/      Windows installer source
-dist/           Built Setup.exe + customer zip
+plugin-src/     Plugin source
+vendor/         FFGL SDK (for Mac CI build)
+payload/        Windows DLL + sample GLSL
+installer/      Windows + Mac installers
+dist/           Built Windows Setup.exe + zip
 docs/           How-to + compatibility
 ```
 
-## Rebuild installer
+## Rebuild Windows installer
 
 ```powershell
 Copy-Item C:\Users\joshu\ffgl\binaries\x64\Release\ShadertoyLoader4.dll payload\windows\ -Force
 powershell -ExecutionPolicy Bypass -File installer\windows\Build-ShaderImporterBeta_2v.ps1
 ```
+
+Mac `.bundle` builds on GitHub Actions (see `.github/workflows/build-mac.yml`).
 
 ## License
 

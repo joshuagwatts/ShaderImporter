@@ -1,0 +1,94 @@
+name: Build Mac
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Locate bundle
+        id: bundle
+        run: |
+          BUNDLE=$(find build -type d -name 'ShadertoyLoader4.bundle' | head -n 1)
+          if [ -z "$BUNDLE" ]; then
+            echo "Bundle not found"
+            find build -maxdepth 5 -print
+            exit 1
+          fi
+          echo "path=$BUNDLE" >> "$GITHUB_OUTPUT"
+          BIN=$(find "$BUNDLE/Contents/MacOS" -type f | head -n 1)
+          echo "Binary: $BIN"
+          file "$BIN" || true
+          lipo -info "$BIN" || true
+
+      - name: Stage zip
+        run: |
+          STAGE=dist/_mac
+          rm -rf "$STAGE" dist/ShaderImporter-Mac.zip
+          mkdir -p "$STAGE/samples" dist
+          cp -R "${{ steps.bundle.outputs.path }}" "$STAGE/"
+          cp installer/mac/install.sh "$STAGE/install.sh"
+          chmod +x "$STAGE/install.sh"
+          cp payload/shaders/*.glsl "$STAGE/samples/"
+          VERSION=$(tr -d '[:space:]' < VERSION)
+          printf '%s\n' \
+            "ShaderImporter ${VERSION} (Mac)" \
+            "=============================" \
+            "" \
+            "1. Open Terminal in this folder" \
+            "2. Run:  ./install.sh" \
+            "3. Quit Resolume completely, reopen Resolume 6+" \
+            "4. Add source: ShaderToy v4" \
+            "5. Sample -> Apollonian  (or Paste path to a .glsl / .txt)" \
+            "" \
+            "If macOS blocks the plugin: Right-click the .bundle -> Open" \
+            "(or re-run install.sh which clears quarantine)." \
+            "" \
+            "Ignore GitHub Source code zips — use this Mac zip only." \
+            > "$STAGE/READ-ME.txt"
+          (
+            cd "$STAGE"
+            zip -r ../ShaderImporter-Mac.zip .
+          )
+          ls -la dist/ShaderImporter-Mac.zip
+          unzip -l dist/ShaderImporter-Mac.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShaderImporter-Mac
+          path: dist/ShaderImporter-Mac.zip
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if gh release view "$TAG" >/dev/null 2>&1; then break; fi
+            sleep 6
+          done
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/ShaderImporter-Mac.zip --clobber
+          else
+            gh release create "$TAG" dist/ShaderImporter-Mac.zip \
+              --title "ShaderImporter ${TAG#v}" \
+              --generate-notes
+          fi

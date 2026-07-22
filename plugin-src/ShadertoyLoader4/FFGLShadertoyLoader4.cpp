@@ -9,9 +9,20 @@
 #include <cmath>
 #include <unordered_map>
 #include <vector>
-#include <windows.h>
+#include <sys/stat.h>
+#if defined( FFGL_WINDOWS )
+#	include <windows.h>
+#else
+#	include <unistd.h>
+#endif
 
 using namespace ffglex;
+
+#if defined( FFGL_WINDOWS )
+static const char kPathSep = '\\';
+#else
+static const char kPathSep = '/';
+#endif
 
 enum ParamType : FFUInt32
 {
@@ -135,6 +146,7 @@ long long fileMTime( const std::string& p )
 {
 	if( p.empty() )
 		return 0;
+#if defined( FFGL_WINDOWS )
 	WIN32_FILE_ATTRIBUTE_DATA fad = {};
 	if( !GetFileAttributesExA( p.c_str(), GetFileExInfoStandard, &fad ) )
 		return 0;
@@ -142,6 +154,23 @@ long long fileMTime( const std::string& p )
 	t.LowPart = fad.ftLastWriteTime.dwLowDateTime;
 	t.HighPart = fad.ftLastWriteTime.dwHighDateTime;
 	return static_cast< long long >( t.QuadPart );
+#else
+	struct stat st = {};
+	if( stat( p.c_str(), &st ) != 0 )
+		return 0;
+	return static_cast< long long >( st.st_mtime );
+#endif
+}
+
+static bool dirExists( const std::string& path )
+{
+#if defined( FFGL_WINDOWS )
+	DWORD attrs = GetFileAttributesA( path.c_str() );
+	return attrs != INVALID_FILE_ATTRIBUTES && ( attrs & FILE_ATTRIBUTE_DIRECTORY );
+#else
+	struct stat st = {};
+	return stat( path.c_str(), &st ) == 0 && S_ISDIR( st.st_mode );
+#endif
 }
 
 struct SharedKnobBinding
@@ -335,9 +364,15 @@ std::string FFGLShadertoyLoader4::normalizeShaderPath( const std::string& raw )
 	else if( startsWithCI( p, "file://" ) )
 		p = p.substr( 7 );
 
+#if defined( FFGL_WINDOWS )
 	for( char& ch : p )
 		if( ch == '/' )
 			ch = '\\';
+#else
+	for( char& ch : p )
+		if( ch == '\\' )
+			ch = '/';
+#endif
 
 	// Decode simple %20 spaces from URI-ish paths
 	for( size_t i = 0; i + 2 < p.size(); ++i )
@@ -387,11 +422,11 @@ bool FFGLShadertoyLoader4::readShaderFile( const std::string& path, std::string&
 
 std::string FFGLShadertoyLoader4::samplesDirectory() const
 {
+#if defined( FFGL_WINDOWS )
 	char profile[ MAX_PATH ] = {};
 	DWORD n = GetEnvironmentVariableA( "USERPROFILE", profile, MAX_PATH );
 	if( n == 0 || n >= MAX_PATH )
 		return {};
-
 	const std::string base( profile );
 	const char* tails[] = {
 		"\\Documents\\ShaderImporter Samples",
@@ -401,12 +436,27 @@ std::string FFGLShadertoyLoader4::samplesDirectory() const
 	for( const char* t : tails )
 	{
 		std::string cand = base + t;
-		DWORD attrs = GetFileAttributesA( cand.c_str() );
-		if( attrs != INVALID_FILE_ATTRIBUTES && ( attrs & FILE_ATTRIBUTE_DIRECTORY ) )
+		if( dirExists( cand ) )
 			return cand;
 	}
-	// Default create/lookup location even if missing (installer creates it)
 	return base + "\\Documents\\ShaderImporter Samples";
+#else
+	const char* home = std::getenv( "HOME" );
+	if( !home || !*home )
+		return {};
+	const std::string base( home );
+	const char* tails[] = {
+		"/Documents/ShaderImporter Samples",
+		"/Library/Mobile Documents/com~apple~CloudDocs/Documents/ShaderImporter Samples"
+	};
+	for( const char* t : tails )
+	{
+		std::string cand = base + t;
+		if( dirExists( cand ) )
+			return cand;
+	}
+	return base + "/Documents/ShaderImporter Samples";
+#endif
 }
 
 std::string FFGLShadertoyLoader4::sampleFilePath( int sampleIndex ) const
@@ -415,9 +465,9 @@ std::string FFGLShadertoyLoader4::sampleFilePath( int sampleIndex ) const
 	if( dir.empty() )
 		return {};
 	if( sampleIndex == 1 )
-		return dir + "\\apollonian.glsl";
+		return dir + kPathSep + "apollonian.glsl";
 	if( sampleIndex == 2 )
-		return dir + "\\kaleido-raymarch.glsl";
+		return dir + kPathSep + "kaleido-raymarch.glsl";
 	return {};
 }
 

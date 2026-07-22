@@ -1,9 +1,15 @@
 ﻿COMPATIBILITY — ShaderImporter
 ==============================
 
-Supported: Resolume Arena / Avenue 6 and newer (64-bit Windows)
+Supported: Resolume Arena / Avenue 6 and newer
+  - Windows 64-bit
+  - macOS 10.15+ (Intel + Apple Silicon universal)
+
 Not supported: Resolume 5 / 32-bit
 
-Plugin: ShadertoyLoader4.dll (ShaderToy v4 / STO4)
-Installs to: Documents\<Resolume product>\Extra Effects
-Samples: Documents\ShaderImporter Samples\
+Plugin: ShadertoyLoader4 (ShaderToy v4 / STO4)
+  Windows: ShadertoyLoader4.dll
+  Mac: ShadertoyLoader4.bundle
+
+Installs to: Documents/<Resolume product>/Extra Effects
+Samples: Documents/ShaderImporter Samples/

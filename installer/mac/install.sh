@@ -1,27 +1,29 @@
 #!/bin/bash
-# ShaderImporterBeta_2v — macOS installer (bundle when available)
+# ShaderImporter — macOS installer
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-# When shipped in the stub zip, payload may sit beside the script or under release root
-ROOT="$(cd "$SCRIPT_DIR/../.." 2>/dev/null && pwd || echo "$SCRIPT_DIR")"
 BUNDLE=""
 for candidate in \
-  "$ROOT/payload/mac/ShadertoyLoader4.bundle" \
   "$SCRIPT_DIR/ShadertoyLoader4.bundle" \
   "$SCRIPT_DIR/payload/mac/ShadertoyLoader4.bundle"
 do
   if [[ -e "$candidate" ]]; then BUNDLE="$candidate"; break; fi
 done
 
-PRODUCT="ShaderImporterBeta_2v"
-
 if [[ -z "$BUNDLE" ]]; then
-  echo "$PRODUCT"
-  echo "Mac plugin bundle not found yet."
-  echo "Expected ShadertoyLoader4.bundle next to this script or in payload/mac/"
+  echo "ShaderImporter"
+  echo "ShadertoyLoader4.bundle not found next to this script."
   exit 1
 fi
+
+SAMPLES_SRC=""
+for candidate in \
+  "$SCRIPT_DIR/samples" \
+  "$SCRIPT_DIR/payload/shaders"
+do
+  if [[ -d "$candidate" ]]; then SAMPLES_SRC="$candidate"; break; fi
+done
 
 candidates=()
 for docs in "$HOME/Documents" "$HOME/Library/Mobile Documents/com~apple~CloudDocs/Documents"; do
@@ -30,36 +32,31 @@ for docs in "$HOME/Documents" "$HOME/Library/Mobile Documents/com~apple~CloudDoc
     "Resolume Arena" "Resolume Avenue" \
     "Resolume Arena 7" "Resolume Avenue 7" \
     "Resolume Arena 6" "Resolume Avenue 6" \
-    "Resolume Arena 5" "Resolume Avenue 5" \
     "Resolume"
   do
     parent="$docs/$product"
     [[ -d "$parent" ]] || continue
-    if [[ "$product" == *5 ]]; then
-      candidates+=("$parent/FFGL Plugins")
-    else
-      candidates+=("$parent/Extra Effects")
-    fi
+    candidates+=("$parent/Extra Effects")
   done
-  # wildcard catch-all
   for parent in "$docs"/Resolume*; do
     [[ -d "$parent" ]] || continue
     base="$(basename "$parent")"
     case "$base" in
-      *5) candidates+=("$parent/FFGL Plugins") ;;
-      *)  candidates+=("$parent/Extra Effects") ;;
+      *5) ;;
+      *) candidates+=("$parent/Extra Effects") ;;
     esac
   done
 done
 
+# unique
 mapfile -t candidates < <(printf '%s\n' "${candidates[@]}" | awk 'NF' | sort -u)
 
-echo "$PRODUCT — Mac installer"
+echo "ShaderImporter — Mac installer"
 echo "Plugin: $BUNDLE"
 echo
 
 if ((${#candidates[@]} == 0)); then
-  echo "No Resolume folders found. Paste Extra Effects or FFGL Plugins path:"
+  echo "No Resolume folders found. Paste Extra Effects path:"
   read -r custom
   candidates=("$custom")
 else
@@ -89,6 +86,13 @@ for dest_dir in "${candidates[@]}"; do
   echo "Installed → $dest"
 done
 
+if [[ -n "$SAMPLES_SRC" ]]; then
+  sample_dest="$HOME/Documents/ShaderImporter Samples"
+  mkdir -p "$sample_dest"
+  cp -f "$SAMPLES_SRC"/*.glsl "$sample_dest/" 2>/dev/null || true
+  echo "Samples → $sample_dest"
+fi
+
 echo
-echo "Restart Resolume. Look for ShaderToy v4."
-echo "Resolume 5: Preferences → Video → add the FFGL Plugins folder."
+echo "Restart Resolume 6+, then add source: ShaderToy v4"
+echo "Use Sample, Browse, or Paste path."
