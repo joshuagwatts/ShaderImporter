@@ -1,0 +1,21 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+*.user
+*.suo
+*.sdf
+.vs/
+.cursor/
+
+# Staging leftovers from pack scripts
+dist/_pack/
+dist/_stage/
+dist/_stage*/
+dist/_smoke*/
+
+# Optional local rebuild junk
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
