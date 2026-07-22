@@ -120,7 +120,6 @@ private:
 	float brightness_ = 1.0f;
 	int alphaMode_ = 0;
 	float smoothing_ = 0.0f;
-	int trigMode_ = 0;
 	float paramKnob_[ kNumParams ];
 	float paramKnobS_[ kNumParams ];
 

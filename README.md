@@ -7,6 +7,7 @@ FFGL plugin for **Resolume Arena / Avenue 6+** that loads [Shadertoy](https://ww
 | Plugin in Resolume | **ShaderToy v4** (`STO4`) |
 | Windows installer | `ShaderImporterBeta_2v.exe` |
 | Host support | Resolume 6 / 7+ · 64-bit only |
+| Current version | See [VERSION](VERSION) / GitHub Releases |
 
 ## How people get it
 
@@ -19,11 +20,13 @@ Shadertoy = where the visual shaders come from.
 
 ## Quick start (testers)
 
-1. Install from the zip (`dist/ShaderImporterBeta_2v-Windows.zip`).
-2. Restart Resolume completely.
-3. Add source **ShaderToy v4**.
-4. Set **Sample → Apollonian** to confirm knobs appear.
-5. Load any Shadertoy Image shader file with **Paste path** if Browse does nothing.
+1. Download **`ShaderImporterBeta_2v-Windows.zip`** from [Releases](https://github.com/joshuagwatts/ShaderImporter/releases) (not random source files).
+2. Unzip → open **READ-ME-FIRST.txt** → run **`ShaderImporterBeta_2v.exe`** (or `Install ShaderImporter.bat`).
+3. Restart Resolume completely.
+4. Add source **ShaderToy v4**.
+5. Set **Sample → Apollonian** or **Paste path** to a Shadertoy `.glsl` / `.txt`.
+
+> Developer-only: `installer/windows/*.ps1` rebuilds the EXE. End users should never run PowerShell scripts from this repo.
 
 See [docs/HOW-TO-LOAD.txt](docs/HOW-TO-LOAD.txt) and [docs/COMPATIBILITY.txt](docs/COMPATIBILITY.txt).
 

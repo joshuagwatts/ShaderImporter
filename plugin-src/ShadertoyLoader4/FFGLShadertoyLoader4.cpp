@@ -21,7 +21,6 @@ enum ParamType : FFUInt32
 	PT_RELOAD,
 	PT_SPEED,
 	PT_SMOOTHING,
-	PT_TRIG_MODE,
 	PT_PARAM_BASE,
 	PT_ZOOM       = PT_PARAM_BASE + FFGLShadertoyLoader4::kNumParams,
 	PT_PAN_X,
@@ -38,10 +37,10 @@ static CFFGLPluginInfo PluginInfo(
 	"ShaderToy v4",
 	2,
 	1,
-	5,
+	6,
 	0,
 	FF_SOURCE,
-	"Load shaders via browse, paste path, or samples — 64 live knobs",
+	"Load Shadertoy GLSL with Browse, Paste path, or Samples — 64 live knobs",
 	"FFGL"
 );
 
@@ -199,7 +198,6 @@ FFGLShadertoyLoader4::FFGLShadertoyLoader4() :
 	SetTimeSupported( true );
 
 	smoothing_ = 0.0f;
-	trigMode_ = 0;
 	for( int i = 0; i < kNumParams; ++i )
 		paramKnob_[ i ] = paramKnobS_[ i ] = 0.5f;
 
@@ -227,13 +225,6 @@ FFGLShadertoyLoader4::FFGLShadertoyLoader4() :
 	SetParamInfo( PT_SMOOTHING, "Smoothing", FF_TYPE_STANDARD, 0.0f );
 	SetParamRange( PT_SMOOTHING, 0.0f, 1.0f );
 	SetParamGroup( PT_SMOOTHING, "Shader" );
-
-	SetOptionParamInfo( PT_TRIG_MODE, "Trig swap", 4, 0.0f );
-	SetParamElementInfo( PT_TRIG_MODE, 0, "Off", 0.0f );
-	SetParamElementInfo( PT_TRIG_MODE, 1, "Cos", 1.0f );
-	SetParamElementInfo( PT_TRIG_MODE, 2, "Tan", 2.0f );
-	SetParamElementInfo( PT_TRIG_MODE, 3, "Tanh", 3.0f );
-	SetParamGroup( PT_TRIG_MODE, "Shader" );
 
 	for( int i = 0; i < kNumParams; ++i )
 	{
@@ -305,7 +296,7 @@ void FFGLShadertoyLoader4::releaseProgram()
 
 std::string FFGLShadertoyLoader4::makeProgramCacheKey() const
 {
-	const std::string ver = ":v406:t" + std::to_string( trigMode_ );
+	const std::string ver = ":v407";
 	if( filePath_.empty() )
 		return std::string( "__builtin__:" ) + std::to_string( lastFileTime_ ) + ver;
 	return filePath_ + ":" + std::to_string( lastFileTime_ ) + ver;
@@ -591,52 +582,8 @@ void splitTokens( const std::string& line, std::vector< std::string >& out )
 	while( iss >> tok )
 		out.push_back( tok );
 }
+} // anonymous namespace (trim/hint helpers)
 
-bool isIdentBoundary( const std::string& s, size_t pos, size_t len )
-{
-	const bool left = ( pos == 0 ) ||
-		!( std::isalnum( static_cast< unsigned char >( s[ pos - 1 ] ) ) || s[ pos - 1 ] == '_' );
-	const bool right = ( pos + len >= s.size() ) ||
-		!( std::isalnum( static_cast< unsigned char >( s[ pos + len ] ) ) || s[ pos + len ] == '_' );
-	return left && right;
-}
-
-std::string replaceFuncCall( std::string s, const char* from, const char* to )
-{
-	const std::string needle = std::string( from ) + "(";
-	const std::string repl = std::string( to ) + "(";
-	const size_t fromLen = std::strlen( from );
-	std::string out;
-	out.reserve( s.size() + 16 );
-	for( size_t i = 0; i < s.size(); )
-	{
-		if( s.compare( i, needle.size(), needle ) == 0 && isIdentBoundary( s, i, fromLen ) )
-		{
-			out += repl;
-			i += needle.size();
-		}
-		else
-		{
-			out += s[ i ];
-			++i;
-		}
-	}
-	return out;
-}
-
-std::string applyTrigSwap( std::string src, int mode )
-{
-	if( mode <= 0 )
-		return src;
-	const char* body = "return cos(x);";
-	if( mode == 2 )
-		body = "return tan(x);";
-	else if( mode == 3 )
-		body = "return tanh(x);";
-	std::string helper = std::string( "float stSin(float x){ " ) + body + " }\n";
-	return helper + replaceFuncCall( std::move( src ), "sin", "stSin" );
-}
-}
 
 FFGLShadertoyLoader4::ParamHint& FFGLShadertoyLoader4::hintFor( const std::string& name )
 {
@@ -1924,8 +1871,7 @@ bool FFGLShadertoyLoader4::buildProgram( const std::string& userCode )
 	std::vector< PromotedParam > promoted;
 
 	auto tryLink = [ & ]( const std::string& fragBody ) -> GLuint {
-		const std::string body = applyTrigSwap( fragBody, trigMode_ );
-		return linkProgram( std::string( shaderHeader ) + body + std::string( shaderFooter ), log );
+		return linkProgram( std::string( shaderHeader ) + fragBody + std::string( shaderFooter ), log );
 	};
 	auto tryProcess = [ & ]( int litMinScore ) -> GLuint {
 		promoted.clear();
@@ -2253,17 +2199,6 @@ FFResult FFGLShadertoyLoader4::SetFloatParameter( unsigned int dwIndex, float va
 		break;
 	case PT_SPEED: speed_ = value; break;
 	case PT_SMOOTHING: smoothing_ = value; break;
-	case PT_TRIG_MODE:
-	{
-		const int mode = static_cast< int >( value + 0.5f );
-		if( mode != trigMode_ )
-		{
-			trigMode_ = mode;
-			pendingPath_ = filePath_;
-			pendingReload_ = true;
-		}
-		break;
-	}
 	case PT_ZOOM: zoom_ = value; break;
 	case PT_PAN_X: panX_ = value; break;
 	case PT_PAN_Y: panY_ = value; break;
@@ -2288,7 +2223,6 @@ float FFGLShadertoyLoader4::GetFloatParameter( unsigned int index )
 	case PT_RELOAD: return 0.0f;
 	case PT_SPEED: return speed_;
 	case PT_SMOOTHING: return smoothing_;
-	case PT_TRIG_MODE: return static_cast< float >( trigMode_ );
 	case PT_ZOOM: return zoom_;
 	case PT_PAN_X: return panX_;
 	case PT_PAN_Y: return panY_;
