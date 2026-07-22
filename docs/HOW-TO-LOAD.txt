@@ -11,8 +11,9 @@ Add source: ShaderToy v4
 
 First test
 ----------
-1. Sample → Apollonian
-2. Knobs should rename; Speed / knobs should move the look
+1. Params should be on Preset (Shadertoy defaults + Speed/Camera)
+2. Sample → Apollonian
+3. Switch Params → Custom to edit harvested knobs (start at author defaults)
 
 Load a Shadertoy shader
 -----------------------

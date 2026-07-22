@@ -32,6 +32,7 @@ enum ParamType : FFUInt32
 	PT_RELOAD,
 	PT_SPEED,
 	PT_SMOOTHING,
+	PT_PARAM_MODE,      // Preset (Shadertoy defaults) vs Custom (live knobs)
 	PT_PARAM_BASE,
 	PT_ZOOM       = PT_PARAM_BASE + FFGLShadertoyLoader4::kNumParams,
 	PT_PAN_X,
@@ -51,7 +52,7 @@ static CFFGLPluginInfo PluginInfo(
 	6,
 	0,
 	FF_SOURCE,
-	"Load Shadertoy GLSL with Browse, Paste path, or Samples — 64 live knobs",
+	"Load Shadertoy GLSL — Preset defaults or Custom knobs",
 	"FFGL"
 );
 
@@ -255,6 +256,12 @@ FFGLShadertoyLoader4::FFGLShadertoyLoader4() :
 	SetParamRange( PT_SMOOTHING, 0.0f, 1.0f );
 	SetParamGroup( PT_SMOOTHING, "Shader" );
 
+	// Preset = Shadertoy author defaults + Speed/Camera. Custom = edit harvested knobs.
+	SetOptionParamInfo( PT_PARAM_MODE, "Params", 2, 0.0f );
+	SetParamElementInfo( PT_PARAM_MODE, 0, "Preset", 0.0f );
+	SetParamElementInfo( PT_PARAM_MODE, 1, "Custom", 1.0f );
+	SetParamGroup( PT_PARAM_MODE, "Shader" );
+
 	for( int i = 0; i < kNumParams; ++i )
 	{
 		unsigned int id = PT_PARAM_BASE + i;
@@ -263,6 +270,7 @@ FFGLShadertoyLoader4::FFGLShadertoyLoader4() :
 		SetParamInfo( id, nm, FF_TYPE_STANDARD, 0.5f );
 		SetParamRange( id, 0.0f, 1.0f );
 		SetParamGroup( id, "Knobs" );
+		SetParamVisibility( id, false, false ); // start in Preset — knobs hidden
 	}
 
 	SetParamInfo( PT_ZOOM, "Zoom", FF_TYPE_STANDARD, 1.0f );
@@ -325,7 +333,7 @@ void FFGLShadertoyLoader4::releaseProgram()
 
 std::string FFGLShadertoyLoader4::makeProgramCacheKey() const
 {
-	const std::string ver = ":v407";
+	const std::string ver = ":v408";
 	if( filePath_.empty() )
 		return std::string( "__builtin__:" ) + std::to_string( lastFileTime_ ) + ver;
 	return filePath_ + ":" + std::to_string( lastFileTime_ ) + ver;
@@ -1146,6 +1154,73 @@ void FFGLShadertoyLoader4::applyDynamicParamUI()
 			SetParamDisplayName( id, nm, true );
 		}
 	}
+	resetKnobsToDefaults();
+	applyParamModeUI();
+}
+
+void FFGLShadertoyLoader4::applyParamModeUI()
+{
+	const bool custom = ( paramMode_ != 0 );
+	for( int i = 0; i < kNumParams; ++i )
+	{
+		unsigned int id = PT_PARAM_BASE + i;
+		const bool used = i < static_cast< int >( autoKnobs_.size() ) && autoKnobs_[ i ].loc >= 0;
+		SetParamVisibility( id, custom && used, true );
+	}
+}
+
+float FFGLShadertoyLoader4::defaultShaderValue( const AutoKnob& ak ) const
+{
+	if( ak.hasRange )
+	{
+		float v = ak.base;
+		if( v < ak.minVal ) v = ak.minVal;
+		if( v > ak.maxVal ) v = ak.maxVal;
+		return finalizeUniformValue( ak, v );
+	}
+	if( ak.promoted )
+		return finalizeUniformValue( ak, ak.base );
+	// Non-promoted multiplier knobs: 0.5 → factor 1
+	return finalizeUniformValue( ak, knobToShaderValue( ak, 0.5f ) );
+}
+
+float FFGLShadertoyLoader4::shaderValueToKnob( const AutoKnob& ak, float value ) const
+{
+	if( ak.hasRange )
+	{
+		float a = ak.minVal;
+		float b = ak.maxVal;
+		if( !( b > a ) )
+			return 0.5f;
+		if( ak.logScale && a > 0.0f && b > 0.0f && value > 0.0f )
+		{
+			const float t = ( std::log( value ) - std::log( a ) ) / ( std::log( b ) - std::log( a ) );
+			return std::max( 0.0f, std::min( 1.0f, t ) );
+		}
+		return std::max( 0.0f, std::min( 1.0f, ( value - a ) / ( b - a ) ) );
+	}
+	if( ak.promoted && std::fabs( ak.base ) > 1.0e-8f )
+	{
+		const float spread = isSensitiveKnob( ak ) ? 8.0f : 16.0f;
+		const float mul = value / ak.base;
+		if( mul <= 0.0f )
+			return 0.5f;
+		const float t = 0.5f + 0.5f * ( std::log( mul ) / std::log( spread ) );
+		return std::max( 0.0f, std::min( 1.0f, t ) );
+	}
+	return 0.5f;
+}
+
+void FFGLShadertoyLoader4::resetKnobsToDefaults()
+{
+	for( int i = 0; i < kNumParams; ++i )
+	{
+		float k = 0.5f;
+		if( i < static_cast< int >( autoKnobs_.size() ) && autoKnobs_[ i ].loc >= 0 )
+			k = shaderValueToKnob( autoKnobs_[ i ], defaultShaderValue( autoKnobs_[ i ] ) );
+		paramKnob_[ i ] = paramKnobS_[ i ] = k;
+	}
+	smoothInit_ = false;
 }
 
 int FFGLShadertoyLoader4::maxKnobCountValue() const
@@ -2161,12 +2236,14 @@ FFResult FFGLShadertoyLoader4::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 		if( loc < 0 || index >= knobCount )
 			return;
 		const AutoKnob& ak = autoKnobs_[ index ];
-		if( ak.loc < 0 && loc == ak.loc )
-			return;
 		if( ak.name.empty() && ak.loc < 0 )
 			return;
-		float v = knobToShaderValue( ak, paramKnobS_[ index ] );
-		glUniform1f( loc, finalizeUniformValue( ak, v ) );
+		float v;
+		if( paramMode_ == 0 )
+			v = defaultShaderValue( ak );
+		else
+			v = finalizeUniformValue( ak, knobToShaderValue( ak, paramKnobS_[ index ] ) );
+		glUniform1f( loc, v );
 	};
 
 	const GLint kLocs[ 4 ] = { locKnob1_, locKnob2_, locKnob3_, locKnob4_ };
@@ -2176,8 +2253,13 @@ FFResult FFGLShadertoyLoader4::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 			uploadKnobUniform( i, kLocs[ i ] );
 		else if( kLocs[ i ] >= 0 )
 		{
-			AutoKnob passthrough;
-			glUniform1f( kLocs[ i ], knobToShaderValue( passthrough, paramKnobS_[ i ] ) );
+			if( paramMode_ == 0 )
+				glUniform1f( kLocs[ i ], 1.0f );
+			else
+			{
+				AutoKnob passthrough;
+				glUniform1f( kLocs[ i ], knobToShaderValue( passthrough, paramKnobS_[ i ] ) );
+			}
 		}
 	}
 
@@ -2249,6 +2331,18 @@ FFResult FFGLShadertoyLoader4::SetFloatParameter( unsigned int dwIndex, float va
 		break;
 	case PT_SPEED: speed_ = value; break;
 	case PT_SMOOTHING: smoothing_ = value; break;
+	case PT_PARAM_MODE:
+	{
+		const int mode = static_cast< int >( value + 0.5f ) != 0 ? 1 : 0;
+		if( mode != paramMode_ )
+		{
+			paramMode_ = mode;
+			if( paramMode_ == 1 )
+				resetKnobsToDefaults(); // enter Custom at Shadertoy defaults
+			applyParamModeUI();
+		}
+		break;
+	}
 	case PT_ZOOM: zoom_ = value; break;
 	case PT_PAN_X: panX_ = value; break;
 	case PT_PAN_Y: panY_ = value; break;
@@ -2273,6 +2367,7 @@ float FFGLShadertoyLoader4::GetFloatParameter( unsigned int index )
 	case PT_RELOAD: return 0.0f;
 	case PT_SPEED: return speed_;
 	case PT_SMOOTHING: return smoothing_;
+	case PT_PARAM_MODE: return static_cast< float >( paramMode_ );
 	case PT_ZOOM: return zoom_;
 	case PT_PAN_X: return panX_;
 	case PT_PAN_Y: return panY_;

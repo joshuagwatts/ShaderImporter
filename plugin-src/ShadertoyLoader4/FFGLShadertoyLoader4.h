@@ -90,6 +90,10 @@ private:
 		int maxCount, int minScore );
 	void collectAutoKnobs( const std::vector< PromotedParam >& promoted );
 	float knobToShaderValue( const AutoKnob& ak, float knob ) const;
+	float shaderValueToKnob( const AutoKnob& ak, float value ) const;
+	float defaultShaderValue( const AutoKnob& ak ) const;
+	void resetKnobsToDefaults();
+	void applyParamModeUI();
 	bool isSensitiveKnob( const AutoKnob& ak ) const;
 	float finalizeUniformValue( const AutoKnob& ak, float v ) const;
 	float smoothToward( float cur, float target, float dt, float tauScale = 1.0f ) const;
@@ -109,6 +113,7 @@ private:
 	std::string filePath_;
 	std::string pathText_;
 	int sampleIndex_ = 0;
+	int paramMode_ = 0; // 0 = Preset, 1 = Custom
 	std::string programCacheKey_;
 	bool holdsSharedProgram_ = false;
 	char textReturnBuf_[ 2048 ] = {};
