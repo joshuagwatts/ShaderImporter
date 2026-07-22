@@ -1,5 +1,5 @@
-# Builds ShaderImporterBeta_2v.exe (v4 plugin embedded) + Windows zip.
-# Does NOT modify C:\Users\joshu\ffgl or older release folders.
+# Builds ShaderImporter-Setup.exe (real WinForms PE) + customer zip.
+# Output name is intentionally Setup.exe-style so it never looks like a script.
 
 [CmdletBinding()]
 param()
@@ -9,20 +9,16 @@ $Root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $Cs = Join-Path $Root 'installer\windows\src\ShaderImporterBeta_2v.cs'
 $Dll = Join-Path $Root 'payload\windows\ShadertoyLoader4.dll'
 $Dist = Join-Path $Root 'dist'
-$OutExe = Join-Path $Dist 'ShaderImporterBeta_2v.exe'
+$OutExe = Join-Path $Dist 'ShaderImporter-Setup.exe'
 
 if (-not (Test-Path $Dll)) { throw "Missing DLL: $Dll" }
 if (-not (Test-Path $Cs)) { throw "Missing source: $Cs" }
 
 $csc = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\Roslyn\csc.exe'
-if (-not (Test-Path $csc)) { throw "csc.exe not found: $csc" }
 $fx = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
-
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 
-$res = @(
-  "/resource:`"$Dll`",ShadertoyLoader4.dll"
-)
+$res = @( "/resource:`"$Dll`",ShadertoyLoader4.dll" )
 foreach ($s in @('apollonian.glsl','kaleido-raymarch.glsl')) {
   $p = Join-Path $Root "payload\shaders\$s"
   if (Test-Path $p) { $res += "/resource:`"$p`",$s" }
@@ -35,54 +31,46 @@ $refs = @(
   "/reference:`"$fx\System.Windows.Forms.dll`""
 )
 
-Write-Host "Compiling ShaderImporterBeta_2v.exe ..."
+Write-Host "Compiling ShaderImporter-Setup.exe ..."
 & $csc /nologo /target:winexe /platform:anycpu /optimize+ /out:"$OutExe" @refs @res "$Cs"
 if ($LASTEXITCODE -ne 0) { throw "csc failed: $LASTEXITCODE" }
 
-$Stage = Join-Path $Dist '_stage'
+# Verify PE
+$magic = [IO.File]::ReadAllBytes($OutExe)[0..1]
+if ([char]$magic[0] -ne 'M' -or [char]$magic[1] -ne 'Z') { throw "Output is not a PE .exe" }
+
+# Also keep legacy filename copy for anyone who bookmarked it
+Copy-Item $OutExe (Join-Path $Dist 'ShaderImporterBeta_2v.exe') -Force
+
+# Customer zip: ONLY the Setup.exe + short readme
+$Stage = Join-Path $Dist '_customer'
 if (Test-Path $Stage) { Remove-Item $Stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 Copy-Item $OutExe $Stage
-Copy-Item (Join-Path $Root 'README.txt') (Join-Path $Stage 'README.txt') -ErrorAction SilentlyContinue
-Copy-Item (Join-Path $Root 'COMPATIBILITY.txt') (Join-Path $Stage 'COMPATIBILITY.txt') -ErrorAction SilentlyContinue
-
 @"
-ShaderImporterBeta_2v - quick start
-===================================
-1. Double-click ShaderImporterBeta_2v.exe
-2. Confirm detected Resolume folders (or Browse)
-3. Install
-4. Restart Resolume
-5. Look for ShaderToy v4
+ShaderImporter Setup (2.0.4-beta)
+=================================
 
-Works with Arena / Avenue 5, 6, and 7+ (64-bit).
-"@ | Set-Content -Encoding ASCII (Join-Path $Stage 'HOW-TO-INSTALL.txt')
+Double-click:
+
+  ShaderImporter-Setup.exe
+
+That is a normal Windows installer app (not PowerShell, not a script).
+
+Then restart Resolume 6+ and add source: ShaderToy v4
+Use Sample or Paste path to load Shadertoy GLSL.
+"@ | Set-Content -Encoding ASCII (Join-Path $Stage 'READ-ME.txt')
 
 $Zip = Join-Path $Dist 'ShaderImporterBeta_2v-Windows.zip'
 if (Test-Path $Zip) { Remove-Item $Zip -Force }
 Compress-Archive -Path (Join-Path $Stage '*') -DestinationPath $Zip -Force
 Remove-Item $Stage -Recurse -Force
 
-# Mac stub zip (bundle pending)
-$MacStage = Join-Path $Dist '_stage-mac'
-if (Test-Path $MacStage) { Remove-Item $MacStage -Recurse -Force }
-New-Item -ItemType Directory -Force -Path $MacStage | Out-Null
-Copy-Item (Join-Path $Root 'installer\mac\install-ShaderImporterBeta_2v.sh') $MacStage -ErrorAction SilentlyContinue
-Copy-Item (Join-Path $Root 'COMPATIBILITY.txt') $MacStage -ErrorAction SilentlyContinue
-@"
-ShaderImporterBeta_2v - Mac
-===========================
-Mac .bundle not included yet.
-When available, drop ShadertoyLoader4.bundle next to the install script and run it.
-"@ | Set-Content -Encoding UTF8 (Join-Path $MacStage 'README.txt')
-$MacZip = Join-Path $Dist 'ShaderImporterBeta_2v-Mac-stub.zip'
-if (Test-Path $MacZip) { Remove-Item $MacZip -Force }
-Compress-Archive -Path (Join-Path $MacStage '*') -DestinationPath $MacZip -Force
-Remove-Item $MacStage -Recurse -Force
-
 Write-Host ""
 Write-Host "Built:"
 Write-Host "  $OutExe"
 Write-Host "  $Zip"
-Write-Host "  $MacZip"
-Get-Item $OutExe, $Zip | Format-Table Name, Length, LastWriteTime -AutoSize
+Get-Item $OutExe, $Zip | Format-Table Name, Length -AutoSize
+Write-Host "Zip contents:"
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::OpenRead((Resolve-Path $Zip)).Entries | ForEach-Object { $_.FullName }

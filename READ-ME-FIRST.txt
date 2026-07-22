@@ -1,19 +1,14 @@
-READ ME FIRST — ShaderImporter 2.0.3-beta
-=========================================
+READ ME — ShaderImporter 2.0.4-beta
+==================================
 
-Run this file:
+Double-click:
 
-  INSTALL.cmd
+  ShaderImporter-Setup.exe
 
-That is a normal Windows Command Prompt installer.
-It only copies ShadertoyLoader4.dll into Resolume Extra Effects.
-It does NOT use PowerShell.
+Normal Windows installer. Not PowerShell. Not a script.
 
 Then:
   1. Quit Resolume completely
-  2. Open Resolume 6+
+  2. Reopen Resolume 6+
   3. Add source: ShaderToy v4
   4. Sample → Apollonian  OR  Paste path to a Shadertoy .glsl/.txt
-
-Shaders come from https://www.shadertoy.com/
-This zip is what you distribute on Gumroad / GitHub Releases.

@@ -21,10 +21,9 @@ Shadertoy = where the visual shaders come from.
 ## Quick start (testers)
 
 1. Download **`ShaderImporterBeta_2v-Windows.zip`** from [Releases](https://github.com/joshuagwatts/ShaderImporter/releases).
-2. Unzip the folder.
-3. Double-click **`INSTALL.cmd`** (Command Prompt installer — copies the DLL; no PowerShell).
-4. Fully quit Resolume → reopen Resolume 6+.
-5. Add source **ShaderToy v4** → **Sample → Apollonian** or **Paste path** to a Shadertoy `.glsl` / `.txt`.
+2. Unzip → double-click **`ShaderImporter-Setup.exe`**.
+3. Fully quit Resolume → reopen Resolume 6+.
+4. Add source **ShaderToy v4** → **Sample → Apollonian** or **Paste path**.
 
 See [docs/HOW-TO-LOAD.txt](docs/HOW-TO-LOAD.txt) and [docs/COMPATIBILITY.txt](docs/COMPATIBILITY.txt).
 
