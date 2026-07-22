@@ -1,14 +1,9 @@
-﻿COMPATIBILITY — ShaderImporterBeta_2v
-=====================================
+﻿COMPATIBILITY — ShaderImporter
+==============================
 
 Supported: Resolume Arena / Avenue 6 and newer (64-bit Windows)
-Not supported: Resolume 5 / 32-bit hosts
+Not supported: Resolume 5 / 32-bit
 
 Plugin: ShadertoyLoader4.dll (ShaderToy v4 / STO4)
-Install target: Documents\<Resolume product>\Extra Effects
+Installs to: Documents\<Resolume product>\Extra Effects
 Samples: Documents\ShaderImporter Samples\
-
-Distribution
-------------
-- Plugin zip: you upload to Gumroad (and/or GitHub Releases)
-- Visual shaders: users get from Shadertoy.com (or your sample pack)

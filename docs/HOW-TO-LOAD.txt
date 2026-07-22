@@ -1,41 +1,33 @@
-﻿ShaderImporterBeta_2v — Resolume 6+ only
-========================================
+﻿ShaderImporter — how to load
+============================
 
-Requirements
-------------
-- Resolume Arena or Avenue 6 / 7 / newer
-- 64-bit Windows
-- Restart Resolume after install
+Install
+-------
+1. Download the latest Windows zip from GitHub Releases (or Gumroad).
+2. Unzip → run ShaderImporter-Setup.exe
+3. Quit Resolume completely → reopen Resolume 6+
+4. Add source: ShaderToy v4
 
-Install (from the zip you downloaded — e.g. Gumroad or GitHub Releases)
------------------------------------------------------------------------
-1. Run ShaderImporterBeta_2v.exe
-2. Confirm Extra Effects folder(s) (or Browse)
-3. Leave sample shaders checked
-4. Install → quit Resolume completely → reopen
+First test
+----------
+1. Sample → Apollonian
+2. Knobs should rename; Speed / knobs should move the look
 
-First test (proves the plugin works)
-------------------------------------
-1. Add SOURCE: ShaderToy v4
-2. Set Sample → Apollonian
-3. Knobs should rename (zoom, etc.)
-4. Speed / knobs should move the look
-
-Load shaders from Shadertoy
----------------------------
+Load a Shadertoy shader
+-----------------------
 1. Open a shader on https://www.shadertoy.com/
-2. Copy the Image-pass GLSL (or save as .glsl / .txt)
-3. In the plugin:
-   - Browse shader  (if your Resolume opens a file window), OR
-   - Paste path: Shift+Right-click the file → Copy as path → paste into Paste path
+2. Copy the Image-pass GLSL into a .glsl or .txt file
+3. In ShaderToy v4:
+   - Browse shader, or
+   - Paste path (Shift+Right-click file → Copy as path → paste)
 
-Samples live at:
+Samples install to:
   Documents\ShaderImporter Samples\
 
-Still not loading?
-------------------
-- Confirm Help → About says Arena/Avenue 6+ and 64-bit
-- Confirm ShadertoyLoader4.dll is in Documents\Resolume Arena\Extra Effects
-- Unblock the DLL if Windows marked it (Right-click → Properties → Unblock)
-- Red/dark frame = compile fail; try Apollonian sample first
-- Paste path must be the real file, not a folder or zip
+If it fails
+-----------
+- Help → About: Arena/Avenue 6+, 64-bit
+- ShadertoyLoader4.dll in Documents\Resolume Arena\Extra Effects
+- Unblock the DLL if Windows marked it (Properties → Unblock)
+- Red/dark frame = compile fail — try Apollonian first
+- Paste path must be a real file, not a folder or zip

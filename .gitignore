@@ -7,21 +7,12 @@ Thumbs.db
 .vs/
 .cursor/
 
-# Staging leftovers from pack scripts
-dist/_pack/
-dist/_stage/
-dist/_stage*/
-dist/_smoke*/
+# Build staging
+dist/_*/
 
-# Optional local rebuild junk
+# Compiler junk
 *.obj
 *.pdb
 *.ilk
 *.exp
 *.lib
-
-# Local verification downloads
-dist/_verify*/
-dist/_customer*/
-dist/_pack/
-dist/_smoke*/

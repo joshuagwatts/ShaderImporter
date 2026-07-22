@@ -1,55 +1,44 @@
-# ShaderImporter (Beta 2v)
+# ShaderImporter
 
-FFGL plugin for **Resolume Arena / Avenue 6+** that loads [Shadertoy](https://www.shadertoy.com/)-style GLSL and binds live knobs to the shader’s parameters.
+Resolume FFGL plugin that loads [Shadertoy](https://www.shadertoy.com/)-style GLSL and binds live knobs.
 
 | | |
 |---|---|
-| Plugin in Resolume | **ShaderToy v4** (`STO4`) |
-| Windows installer | `ShaderImporterBeta_2v.exe` |
-| Host support | Resolume 6 / 7+ · 64-bit only |
-| Current version | See [VERSION](VERSION) / GitHub Releases |
+| In Resolume | **ShaderToy v4** (`STO4`) |
+| Host | Arena / Avenue **6+**, 64-bit Windows |
+| Version | [VERSION](VERSION) · [Releases](https://github.com/joshuagwatts/ShaderImporter/releases) |
 
-## How people get it
+## Download / install
 
-1. **You** upload the Windows zip to **Gumroad** (or attach a GitHub Release).
-2. **They** download → run the installer → restart Resolume → add **ShaderToy v4** as a source.
-3. **Shaders** come from **Shadertoy** (download / copy a shader’s Image-pass GLSL into a `.glsl` or `.txt` file), then load via **Sample**, **Browse**, or **Paste path**.
+1. Get the latest **Windows zip** from [Releases](https://github.com/joshuagwatts/ShaderImporter/releases/latest).
+2. Unzip → run **`ShaderImporter-Setup.exe`**.
+3. Quit Resolume fully → reopen → add source **ShaderToy v4**.
 
-Gumroad = your storefront for the plugin zip.  
-Shadertoy = where the visual shaders come from.
+That same zip is what you upload to Gumroad.
 
-## Quick start (testers)
+## Load shaders
 
-1. Download **`ShaderImporterBeta_2v-Windows.zip`** from [Releases](https://github.com/joshuagwatts/ShaderImporter/releases).
-2. Unzip → double-click **`ShaderImporter-Setup.exe`**.
-3. Fully quit Resolume → reopen Resolume 6+.
-4. Add source **ShaderToy v4** → **Sample → Apollonian** or **Paste path**.
+Shaders come from [Shadertoy](https://www.shadertoy.com/). Save the Image-pass GLSL as a `.glsl` or `.txt` file, then use **Sample**, **Browse**, or **Paste path** in the plugin.
 
-See [docs/HOW-TO-LOAD.txt](docs/HOW-TO-LOAD.txt) and [docs/COMPATIBILITY.txt](docs/COMPATIBILITY.txt).
+See [docs/HOW-TO-LOAD.txt](docs/HOW-TO-LOAD.txt).
 
-## Repo layout
+## Repo
 
 ```
-plugin-src/ShadertoyLoader4/   # Plugin source snapshot (versioned here)
-payload/windows/               # Built ShadertoyLoader4.dll
-payload/shaders/               # Sample GLSL (Shadertoy-style demos)
-installer/                     # Windows + Mac installer sources
-dist/                          # Built .exe / .zip (also attached to GitHub Releases)
+plugin-src/     Plugin source snapshot
+payload/        Built DLL + sample GLSL
+installer/      Windows installer source
+dist/           Built Setup.exe + customer zip
+docs/           How-to + compatibility
 ```
 
-## Rebuild Windows installer
+## Rebuild installer
 
 ```powershell
-# After rebuilding ShadertoyLoader4.dll in your FFGL tree:
 Copy-Item C:\Users\joshu\ffgl\binaries\x64\Release\ShadertoyLoader4.dll payload\windows\ -Force
 powershell -ExecutionPolicy Bypass -File installer\windows\Build-ShaderImporterBeta_2v.ps1
 ```
 
-## Version
+## License
 
-See [VERSION](VERSION). Git tags / GitHub Releases track shipped betas.
-
-## License / credits
-
-Plugin code: yours (beta).  
-Sample looks are Shadertoy-style demos for testing; respect each shader author’s Shadertoy license when redistributing individual shaders.
+Beta — all rights reserved. Sample GLSL is for testing; respect each shader’s Shadertoy license if you redistribute individual looks.

@@ -2,9 +2,5 @@ Copyright (c) 2026 Joshua Watts
 
 All rights reserved for this beta.
 
-This repository contains the ShaderImporter / ShaderToy v4 Resolume plugin
-and installer for private/public beta distribution via Gumroad and GitHub Releases.
-
-Sample shader files under payload/shaders are for testing the loader.
-When shipping or sharing individual visuals, follow the license shown on
-the original Shadertoy page for that shader.
+Sample shaders under payload/shaders are for testing the loader.
+Respect each shader’s Shadertoy license if redistributing individual looks.
