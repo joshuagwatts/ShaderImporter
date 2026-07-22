@@ -1,19 +1,19 @@
-READ THIS FIRST
-===============
+READ ME FIRST — ShaderImporter 2.0.3-beta
+=========================================
 
-Install the plugin with:
+Run this file:
 
-  ShaderImporterBeta_2v.exe
+  INSTALL.cmd
 
-That file is a real Windows program (double-click it).
+That is a normal Windows Command Prompt installer.
+It only copies ShadertoyLoader4.dll into Resolume Extra Effects.
+It does NOT use PowerShell.
 
-Do NOT run any .ps1 / PowerShell files — those are only for developers rebuilding
-the installer from source on GitHub.
+Then:
+  1. Quit Resolume completely
+  2. Open Resolume 6+
+  3. Add source: ShaderToy v4
+  4. Sample → Apollonian  OR  Paste path to a Shadertoy .glsl/.txt
 
-After install:
-1. Quit Resolume completely
-2. Reopen Resolume 6+
-3. Add source: ShaderToy v4
-4. Sample → Apollonian   OR   Paste path to a Shadertoy .glsl/.txt
-
-Trig swap was removed in 2.0.2-beta.
+Shaders come from https://www.shadertoy.com/
+This zip is what you distribute on Gumroad / GitHub Releases.
