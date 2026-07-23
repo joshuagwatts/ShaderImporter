@@ -44,7 +44,7 @@ set_target_properties(ShadertoyLoader4 PROPERTIES
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/installer/mac/Info.plist"
   MACOSX_BUNDLE_BUNDLE_NAME "ShadertoyLoader4"
   MACOSX_BUNDLE_GUI_IDENTIFIER "com.joshuagwatts.ShadertoyLoader4"
-  MACOSX_BUNDLE_BUNDLE_VERSION "2.1.3"
+  MACOSX_BUNDLE_BUNDLE_VERSION "2.1.4"
   OUTPUT_NAME "ShadertoyLoader4"
   PREFIX ""
   SUFFIX ""

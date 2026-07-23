@@ -11,18 +11,23 @@ Add source: ShaderToy v4
 
 Load a shader
 -------------
-1. Browse shader, or Paste path to a .glsl / .txt
+1. Browse / Paste path to a .glsl / .txt  OR  Knobs → Edit code → Apply
 2. Params = Preset (defaults) or Custom (edit knobs)
 
-Live edit (under Knobs)
------------------------
-Resolume's built-in text box cannot hold a real shader (one line / truncates).
+Live edit (Knobs → Edit code)
+-----------------------------
+Use the multi-line editor (not Resolume's one-line box).
 
-1. Knobs → Edit code  (multi-line window, ~12 lines visible, scroll for more)
-2. Paste Shadertoy Image-pass GLSL
-3. Click Apply in that window
-   - Uses the same pipeline as loading a .txt (temp file failsafe)
-   - Params → Preset; switch to Custom for knobs
-   - Forgiveness: strips ``` fences, #version/precision; can wrap bare snippets
+1. Edit code → paste → Apply in that window
+2. Re-Apply is show-safe (no deep re-scan, no watched temp file fighting you)
+3. Editor keeps your original text; compile may adapt foreign dialects
 
-Apply code in Resolume re-applies whatever is already loaded into the editor buffer.
+Supported dialects (single-pass)
+--------------------------------
+- Shadertoy Image-pass (mainImage) — best
+- WebGL1 / Three.js / ShaderFrog-style fragments:
+  varying, gl_FragColor, uniform float time, void main()
+  Mesh varyings (vUv / vPosition / vNormal) are faked from the fullscreen quad
+
+Not yet: multi-buffer / multi-pass graphs (Shadertoy Buffer A–D, ShaderFrog graphs).
+That's a separate loader project.

@@ -73,10 +73,14 @@ private:
 		int sourceOrder = 9999;
 	};
 
-	bool buildProgram( const std::string& userCode );
+	bool buildProgram( const std::string& userCode, bool lightCompile = false );
 	bool loadShaderFile( const std::string& path );
 	void releaseProgram();
 	void cacheUniformLocations();
+
+	static std::string normalizeLiveShaderSource( std::string s );
+	static std::string adaptForeignShaderSource( std::string s );
+	static std::string prepareUserShaderSource( std::string s );
 
 	void ingestShaderHints( const std::string& src );
 	void scanDeclaredUniforms( const std::string& src );

@@ -333,7 +333,7 @@ void FFGLShadertoyLoader4::releaseProgram()
 
 std::string FFGLShadertoyLoader4::makeProgramCacheKey() const
 {
-	const std::string ver = ":v413";
+	const std::string ver = ":v414";
 	if( filePath_.empty() )
 		return std::string( "__builtin__:" ) + std::to_string( lastFileTime_ ) + ver;
 	return filePath_ + ":" + std::to_string( lastFileTime_ ) + ver;
@@ -1121,154 +1121,236 @@ void FFGLShadertoyLoader4::enterPresetMode()
 	RaiseParamEvent( PT_PARAM_MODE, FF_EVENT_FLAG_VALUE );
 }
 
+std::string FFGLShadertoyLoader4::normalizeLiveShaderSource( std::string s )
+{
+	if( s.size() >= 3 &&
+		static_cast< unsigned char >( s[ 0 ] ) == 0xEF &&
+		static_cast< unsigned char >( s[ 1 ] ) == 0xBB &&
+		static_cast< unsigned char >( s[ 2 ] ) == 0xBF )
+	{
+		s.erase( 0, 3 );
+	}
+	{
+		std::string uni;
+		uni.reserve( s.size() );
+		for( size_t i = 0; i < s.size(); ++i )
+		{
+			if( s[ i ] == '\r' )
+			{
+				if( i + 1 < s.size() && s[ i + 1 ] == '\n' )
+					continue;
+				uni.push_back( '\n' );
+			}
+			else
+				uni.push_back( s[ i ] );
+		}
+		s.swap( uni );
+	}
+
+	const size_t startFence = s.find( "```" );
+	if( startFence != std::string::npos )
+	{
+		size_t start = startFence + 3;
+		while( start < s.size() && s[ start ] != '\n' )
+			++start;
+		if( start < s.size() && s[ start ] == '\n' )
+			++start;
+		const size_t endFence = s.find( "```", start );
+		if( endFence != std::string::npos )
+			s = s.substr( start, endFence - start );
+	}
+
+	{
+		std::string out;
+		out.reserve( s.size() );
+		size_t i = 0;
+		while( i < s.size() )
+		{
+			size_t e = s.find( '\n', i );
+			if( e == std::string::npos )
+				e = s.size();
+			std::string line = s.substr( i, e - i );
+			std::string lower = line;
+			for( char& c : lower )
+				c = static_cast< char >( std::tolower( static_cast< unsigned char >( c ) ) );
+			const bool drop =
+				lower.find( "#version" ) != std::string::npos ||
+				lower.find( "precision " ) != std::string::npos;
+			if( !drop )
+			{
+				out.append( line );
+				out.push_back( '\n' );
+			}
+			i = ( e < s.size() ) ? e + 1 : e;
+		}
+		s.swap( out );
+	}
+
+	while( !s.empty() && ( s.back() == ' ' || s.back() == '\t' || s.back() == '\n' ) )
+		s.pop_back();
+	size_t start = 0;
+	while( start < s.size() && ( s[ start ] == ' ' || s[ start ] == '\t' || s[ start ] == '\n' ) )
+		++start;
+	if( start > 0 )
+		s = s.substr( start );
+	return s;
+}
+
+std::string FFGLShadertoyLoader4::adaptForeignShaderSource( std::string s )
+{
+	// Already Shadertoy Image-pass?
+	if( s.find( "mainImage" ) != std::string::npos )
+		return s;
+
+	const bool looksWebGL1 =
+		s.find( "gl_FragColor" ) != std::string::npos ||
+		s.find( "varying " ) != std::string::npos ||
+		s.find( "attribute " ) != std::string::npos ||
+		( s.find( "void main" ) != std::string::npos && s.find( "mainImage" ) == std::string::npos );
+
+	if( !looksWebGL1 )
+	{
+		// Bare snippet → wrap
+		if( s.find( "void main" ) == std::string::npos )
+		{
+			FFGLLog::LogToHost( "ShaderToy v4: wrapped paste in mainImage() (forgiveness)" );
+			return
+				"void mainImage( out vec4 fragColor, in vec2 fragCoord )\n{\n"
+				+ s +
+				"\n}\n";
+		}
+		return s;
+	}
+
+	FFGLLog::LogToHost( "ShaderToy v4: adapting WebGL1 / ShaderFrog-style fragment" );
+
+	// Drop varying/attribute declarations (we synthesize varyings in the wrapper).
+	{
+		std::string out;
+		out.reserve( s.size() );
+		size_t i = 0;
+		while( i < s.size() )
+		{
+			size_t e = s.find( '\n', i );
+			if( e == std::string::npos )
+				e = s.size();
+			std::string line = s.substr( i, e - i );
+			std::string trim = line;
+			size_t a = trim.find_first_not_of( " \t" );
+			if( a != std::string::npos )
+				trim = trim.substr( a );
+			const bool drop =
+				trim.compare( 0, 8, "varying " ) == 0 ||
+				trim.compare( 0, 10, "attribute " ) == 0 ||
+				trim.compare( 0, 13, "uniform float time" ) == 0; // mapped to iTime
+			if( !drop )
+			{
+				out.append( line );
+				out.push_back( '\n' );
+			}
+			i = ( e < s.size() ) ? e + 1 : e;
+		}
+		s.swap( out );
+	}
+
+	// gl_FragColor → _stFrogOut
+	{
+		std::string out;
+		out.reserve( s.size() + 16 );
+		for( size_t i = 0; i < s.size(); )
+		{
+			if( s.compare( i, 12, "gl_FragColor" ) == 0 )
+			{
+				out += "_stFrogOut";
+				i += 12;
+			}
+			else
+			{
+				out.push_back( s[ i ] );
+				++i;
+			}
+		}
+		s.swap( out );
+	}
+
+	// void main( → void _stFrogMain(
+	{
+		std::string out;
+		out.reserve( s.size() + 16 );
+		for( size_t i = 0; i < s.size(); )
+		{
+			if( s.compare( i, 9, "void main" ) == 0 )
+			{
+				size_t j = i + 9;
+				while( j < s.size() && ( s[ j ] == ' ' || s[ j ] == '\t' ) )
+					++j;
+				if( j < s.size() && s[ j ] == '(' )
+				{
+					out += "void _stFrogMain";
+					i += 9;
+					continue;
+				}
+			}
+			out.push_back( s[ i ] );
+			++i;
+		}
+		s.swap( out );
+	}
+
+	// Alias common host clocks / synthesize mesh varyings for fullscreen use.
+	const char* preamble = "#define time iTime\n";
+	const char* wrap =
+		"void mainImage( out vec4 fragColor, in vec2 fragCoord )\n"
+		"{\n"
+		"\tvec2 vUv = fragCoord / max( iResolution.xy, vec2( 1.0 ) );\n"
+		"\tvec2 _p = ( fragCoord - 0.5 * iResolution.xy ) / max( iResolution.y, 1.0 );\n"
+		"\tvec3 vPosition = vec3( _p, 0.0 );\n"
+		"\tvec3 vNormal = vec3( 0.0, 0.0, 1.0 );\n"
+		"\tvec3 vPattern = vPosition;\n"
+		"\tvec4 _stFrogOut = vec4( 0.0, 0.0, 0.0, 1.0 );\n"
+		"\t_stFrogMain();\n"
+		"\tfragColor = _stFrogOut;\n"
+		"}\n";
+
+	return std::string( preamble ) + s + "\n" + wrap;
+}
+
+std::string FFGLShadertoyLoader4::prepareUserShaderSource( std::string s )
+{
+	s = normalizeLiveShaderSource( std::move( s ) );
+	if( s.empty() )
+		return s;
+	return adaptForeignShaderSource( std::move( s ) );
+}
+
 bool FFGLShadertoyLoader4::applyLiveCodeNow()
 {
-	auto normalizeLiveShaderSource = []( std::string s ) -> std::string {
-		if( s.size() >= 3 &&
-			static_cast< unsigned char >( s[ 0 ] ) == 0xEF &&
-			static_cast< unsigned char >( s[ 1 ] ) == 0xBB &&
-			static_cast< unsigned char >( s[ 2 ] ) == 0xBF )
-		{
-			s.erase( 0, 3 );
-		}
-		// Unify newlines without turning CRLF into blank lines.
-		{
-			std::string uni;
-			uni.reserve( s.size() );
-			for( size_t i = 0; i < s.size(); ++i )
-			{
-				if( s[ i ] == '\r' )
-				{
-					if( i + 1 < s.size() && s[ i + 1 ] == '\n' )
-						continue;
-					uni.push_back( '\n' );
-				}
-				else
-					uni.push_back( s[ i ] );
-			}
-			s.swap( uni );
-		}
-		// Strip markdown fences: ```glsl ... ``` or ``` ... ```
-		auto stripFence = []( std::string& body ) {
-			const size_t startFence = body.find( "```" );
-			if( startFence == std::string::npos )
-				return;
-			size_t start = startFence + 3;
-			while( start < body.size() && body[ start ] != '\n' )
-				++start;
-			if( start < body.size() && body[ start ] == '\n' )
-				++start;
-			const size_t endFence = body.find( "```", start );
-			if( endFence == std::string::npos )
-				return;
-			body = body.substr( start, endFence - start );
-		};
-		stripFence( s );
-
-		// Drop host #version / precision — we inject our own header.
-		{
-			std::string out;
-			out.reserve( s.size() );
-			size_t i = 0;
-			while( i < s.size() )
-			{
-				size_t e = s.find( '\n', i );
-				if( e == std::string::npos )
-					e = s.size();
-				std::string line = s.substr( i, e - i );
-				std::string lower = line;
-				for( char& c : lower )
-					c = static_cast< char >( std::tolower( static_cast< unsigned char >( c ) ) );
-				const bool drop =
-					lower.find( "#version" ) != std::string::npos ||
-					lower.find( "precision " ) != std::string::npos;
-				if( !drop )
-				{
-					out.append( line );
-					out.push_back( '\n' );
-				}
-				i = ( e < s.size() ) ? e + 1 : e;
-			}
-			s.swap( out );
-		}
-
-		while( !s.empty() && ( s.back() == ' ' || s.back() == '\t' || s.back() == '\n' ) )
-			s.pop_back();
-		size_t start = 0;
-		while( start < s.size() && ( s[ start ] == ' ' || s[ start ] == '\t' || s[ start ] == '\n' ) )
-			++start;
-		if( start > 0 )
-			s = s.substr( start );
-		return s;
-	};
-
-	std::string code = normalizeLiveShaderSource( liveCode_ );
-	if( code.empty() )
+	const std::string original = normalizeLiveShaderSource( liveCode_ );
+	if( original.empty() )
 	{
 		FFGLLog::LogToHost( "ShaderToy v4: Live GLSL empty — use Edit code, paste, Apply" );
 		return false;
 	}
 
-	// Soft failsafe: if there's no mainImage, wrap a bare color body when possible.
-	if( code.find( "mainImage" ) == std::string::npos )
-	{
-		if( code.find( "void main" ) != std::string::npos )
-		{
-			FFGLLog::LogToHost( "ShaderToy v4: code has void main() — prefer Shadertoy mainImage(out vec4, in vec2)" );
-		}
-		else
-		{
-			// Bare snippet forgiveness: treat as fragColor body.
-			code =
-				"void mainImage( out vec4 fragColor, in vec2 fragCoord )\n{\n"
-				+ code +
-				"\n}\n";
-			FFGLLog::LogToHost( "ShaderToy v4: wrapped paste in mainImage() (forgiveness)" );
-		}
-	}
-
-	liveCode_ = code;
-	pushLiveCodeToHost();
-
-	// Same pipeline as Browse / Paste path: write a temp .glsl and load it.
-	std::string tempPath;
-#if defined( FFGL_WINDOWS )
-	char tmpDir[ MAX_PATH ] = {};
-	DWORD n = GetTempPathA( MAX_PATH, tmpDir );
-	if( n > 0 && n < MAX_PATH )
-		tempPath = std::string( tmpDir ) + "ShaderImporter_live.glsl";
-#else
-	tempPath = "/tmp/ShaderImporter_live.glsl";
-#endif
-	if( tempPath.empty() )
-	{
-		FFGLLog::LogToHost( "ShaderToy v4: could not resolve temp path for live Apply" );
-		return false;
-	}
-
-	{
-		std::ofstream out( tempPath, std::ios::binary );
-		if( !out )
-		{
-			FFGLLog::LogToHost( ( "ShaderToy v4: could not write " + tempPath ).c_str() );
-			return false;
-		}
-		out.write( code.data(), static_cast< std::streamsize >( code.size() ) );
-	}
-
-	const bool ok = loadShaderFile( tempPath );
-	if( !ok )
+	const std::string prepared = prepareUserShaderSource( original );
+	// Light compile: no deep literal nuke (keeps FPS / show-safe on re-Apply).
+	if( !buildProgram( prepared, true ) )
 	{
 		FFGLLog::LogToHost( "ShaderToy v4: live Apply failed — kept previous shader" );
 		return false;
 	}
 
+	// Source of truth stays the editor text — do NOT bind a watched temp file
+	// (that was fighting mid-edit / re-Apply).
+	liveCode_ = original;
+	filePath_.clear();
+	pathText_.clear();
+	lastFileTime_ = 0;
 	liveSourceActive_ = true;
-	liveCode_ = code;
 	enterPresetMode();
 	pushLiveCodeToHost();
 	FFGLLog::LogToHost(
-		"ShaderToy v4: live code applied via temp file (Params → Preset). Switch to Custom for knobs." );
+		"ShaderToy v4: live code applied (Params → Preset). Switch to Custom for knobs." );
 	return true;
 }
 
@@ -2100,7 +2182,7 @@ GLuint linkProgram( const std::string& fragSrc, std::string& log )
 }
 }
 
-bool FFGLShadertoyLoader4::buildProgram( const std::string& userCode )
+bool FFGLShadertoyLoader4::buildProgram( const std::string& userCode, bool lightCompile )
 {
 	ingestShaderHints( userCode );
 
@@ -2115,27 +2197,43 @@ bool FFGLShadertoyLoader4::buildProgram( const std::string& userCode )
 	auto tryProcess = [ & ]( int litMinScore ) -> GLuint {
 		promoted.clear();
 		std::string processed = promoteDefines( userCode, promoted, 96 );
-		processed = harvestLiterals( processed, promoted, 256, litMinScore );
+		if( !lightCompile )
+			processed = harvestLiterals( processed, promoted, 256, litMinScore );
 		return tryLink( processed );
 	};
 
-	// Prefer a hungry first pass — tunable numbers beat sparse knobs.
-	prog = tryProcess( 1 );
-	if( prog != 0 )
-		usedPromotion = !promoted.empty();
-
-	if( prog == 0 )
+	if( lightCompile )
 	{
 		promoted.clear();
 		std::string definesOnly = promoteDefines( userCode, promoted, 96 );
 		prog = tryLink( definesOnly );
 		if( prog != 0 )
 			usedPromotion = !promoted.empty();
+		if( prog == 0 )
+		{
+			promoted.clear();
+			prog = tryLink( userCode );
+		}
 	}
-	if( prog == 0 )
+	else
 	{
-		promoted.clear();
-		prog = tryLink( userCode );
+		prog = tryProcess( 1 );
+		if( prog != 0 )
+			usedPromotion = !promoted.empty();
+
+		if( prog == 0 )
+		{
+			promoted.clear();
+			std::string definesOnly = promoteDefines( userCode, promoted, 96 );
+			prog = tryLink( definesOnly );
+			if( prog != 0 )
+				usedPromotion = !promoted.empty();
+		}
+		if( prog == 0 )
+		{
+			promoted.clear();
+			prog = tryLink( userCode );
+		}
 	}
 
 	if( prog == 0 )
@@ -2156,8 +2254,7 @@ bool FFGLShadertoyLoader4::buildProgram( const std::string& userCode )
 			[]( const AutoKnob& ak ) { return ak.loc >= 0; } ) );
 	};
 
-	// Fill the 64-knob bank: deep-scan literals whenever the first pass left holes.
-	if( boundCount() < 56 )
+	if( !lightCompile && boundCount() < 56 )
 	{
 		GLuint progNuke = tryProcess( 0 );
 		if( progNuke != 0 )
@@ -2190,8 +2287,6 @@ bool FFGLShadertoyLoader4::buildProgram( const std::string& userCode )
 	hasError_ = false;
 	compileLog_.clear();
 	smoothInit_ = false;
-	liveCode_ = userCode;
-	pushLiveCodeToHost();
 	publishSharedProgram( makeProgramCacheKey() );
 	return true;
 }
@@ -2206,7 +2301,24 @@ bool FFGLShadertoyLoader4::loadShaderFile( const std::string& path )
 		lastFileTime_ = 0;
 		if( tryAcquireSharedProgram( makeProgramCacheKey() ) )
 			return true;
-		return buildProgram( defaultUserCode );
+		liveCode_ = defaultUserCode;
+		return buildProgram( prepareUserShaderSource( defaultUserCode ), false );
+	}
+
+	if( normalized.find( "ShaderImporter_live.glsl" ) != std::string::npos )
+	{
+		std::string code, err;
+		if( !readShaderFile( normalized, code, err ) )
+			return false;
+		liveCode_ = normalizeLiveShaderSource( code );
+		liveSourceActive_ = true;
+		filePath_.clear();
+		lastFileTime_ = 0;
+		const bool ok = buildProgram( prepareUserShaderSource( liveCode_ ), true );
+		if( ok )
+			enterPresetMode();
+		pushLiveCodeToHost();
+		return ok;
 	}
 
 	std::string code, err;
@@ -2215,13 +2327,12 @@ bool FFGLShadertoyLoader4::loadShaderFile( const std::string& path )
 		hasError_ = true;
 		compileLog_ = err;
 		FFGLLog::LogToHost( ( "ShaderToy v4: " + err + " — " + normalized ).c_str() );
-		// Keep previous working program; do not clobber filePath_ with a bad path mid-show.
 		return false;
 	}
 
 	filePath_ = normalized;
 	pathText_ = normalized;
-	liveCode_ = code;
+	liveCode_ = normalizeLiveShaderSource( code );
 	liveSourceActive_ = false;
 	lastFileTime_ = fileMTime( normalized );
 	pushLiveCodeToHost();
@@ -2229,9 +2340,10 @@ bool FFGLShadertoyLoader4::loadShaderFile( const std::string& path )
 	if( tryAcquireSharedProgram( makeProgramCacheKey() ) )
 		ok = true;
 	else
-		ok = buildProgram( code );
+		ok = buildProgram( prepareUserShaderSource( liveCode_ ), false );
 	if( ok )
 		enterPresetMode();
+	pushLiveCodeToHost();
 	return ok;
 }
 
