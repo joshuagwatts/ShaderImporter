@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "" FORCE)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "" FORCE)
 
-project(ShaderImporter LANGUAGES C CXX)
+project(ShaderImporter LANGUAGES C CXX OBJCXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +24,8 @@ target_compile_options(ffgl-sdk PRIVATE -Wno-deprecated-declarations)
 add_library(ShadertoyLoader4 MODULE
   "${PLUGIN_DIR}/FFGLShadertoyLoader4.cpp"
   "${PLUGIN_DIR}/FFGLShadertoyLoader4.h"
+  "${PLUGIN_DIR}/LiveEditor.h"
+  "${PLUGIN_DIR}/LiveEditor_mac.mm"
 )
 target_include_directories(ShadertoyLoader4 PRIVATE "${FFGL_SDK_DIR}" "${PLUGIN_DIR}")
 target_link_libraries(ShadertoyLoader4 PRIVATE ffgl-sdk)
@@ -33,6 +35,7 @@ target_link_libraries(ShadertoyLoader4 PRIVATE
   "-framework OpenGL"
   "-framework Carbon"
   "-framework AppKit"
+  "-framework Cocoa"
 )
 
 set_target_properties(ShadertoyLoader4 PROPERTIES
@@ -41,7 +44,7 @@ set_target_properties(ShadertoyLoader4 PROPERTIES
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/installer/mac/Info.plist"
   MACOSX_BUNDLE_BUNDLE_NAME "ShadertoyLoader4"
   MACOSX_BUNDLE_GUI_IDENTIFIER "com.joshuagwatts.ShadertoyLoader4"
-  MACOSX_BUNDLE_BUNDLE_VERSION "2.1.2"
+  MACOSX_BUNDLE_BUNDLE_VERSION "2.1.3"
   OUTPUT_NAME "ShadertoyLoader4"
   PREFIX ""
   SUFFIX ""

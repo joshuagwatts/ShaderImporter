@@ -1,4 +1,5 @@
 #include "FFGLShadertoyLoader4.h"
+#include "LiveEditor.h"
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
@@ -26,7 +27,8 @@ enum ParamType : FFUInt32
 	PT_SMOOTHING,
 	PT_PARAM_MODE,      // Preset (Shadertoy defaults) vs Custom (live knobs)
 	PT_PARAM_BASE,
-	PT_LIVE_CODE  = PT_PARAM_BASE + FFGLShadertoyLoader4::kNumParams, // tucked under Knobs
+	PT_LIVE_CODE  = PT_PARAM_BASE + FFGLShadertoyLoader4::kNumParams, // host sync / short preview
+	PT_OPEN_EDITOR,
 	PT_APPLY_CODE,
 	PT_ZOOM,
 	PT_PAN_X,
@@ -262,11 +264,14 @@ FFGLShadertoyLoader4::FFGLShadertoyLoader4() :
 		SetParamVisibility( id, false, false ); // start in Preset — knobs hidden
 	}
 
-	// Live edit sits at the bottom of Knobs — Apply compiles (press Enter in the text field first to commit).
-	SetParamInfo( PT_LIVE_CODE, "Live GLSL", FF_TYPE_TEXT, "" );
+	// Resolume's built-in text field is one line and truncates — use Edit code for real pastes.
+	SetParamInfo( PT_LIVE_CODE, "Code preview", FF_TYPE_TEXT, "" );
+	SetParamInfof( PT_OPEN_EDITOR, "Edit code", FF_TYPE_EVENT );
 	SetParamInfof( PT_APPLY_CODE, "Apply code", FF_TYPE_EVENT );
 	SetParamGroup( PT_LIVE_CODE, "Knobs" );
+	SetParamGroup( PT_OPEN_EDITOR, "Knobs" );
 	SetParamGroup( PT_APPLY_CODE, "Knobs" );
+	SetParamVisibility( PT_LIVE_CODE, false, false );
 
 	SetParamInfo( PT_ZOOM, "Zoom", FF_TYPE_STANDARD, 1.0f );
 	SetParamRange( PT_ZOOM, 0.1f, 10.0f );
@@ -328,7 +333,7 @@ void FFGLShadertoyLoader4::releaseProgram()
 
 std::string FFGLShadertoyLoader4::makeProgramCacheKey() const
 {
-	const std::string ver = ":v412";
+	const std::string ver = ":v413";
 	if( filePath_.empty() )
 		return std::string( "__builtin__:" ) + std::to_string( lastFileTime_ ) + ver;
 	return filePath_ + ":" + std::to_string( lastFileTime_ ) + ver;
@@ -1118,36 +1123,152 @@ void FFGLShadertoyLoader4::enterPresetMode()
 
 bool FFGLShadertoyLoader4::applyLiveCodeNow()
 {
-	std::string code = liveCode_;
-	while( !code.empty() && ( code.back() == ' ' || code.back() == '\t' || code.back() == '\r' || code.back() == '\n' ) )
-		code.pop_back();
-	size_t start = 0;
-	while( start < code.size() && ( code[ start ] == ' ' || code[ start ] == '\t' || code[ start ] == '\r' || code[ start ] == '\n' ) )
-		++start;
-	if( start > 0 )
-		code = code.substr( start );
+	auto normalizeLiveShaderSource = []( std::string s ) -> std::string {
+		if( s.size() >= 3 &&
+			static_cast< unsigned char >( s[ 0 ] ) == 0xEF &&
+			static_cast< unsigned char >( s[ 1 ] ) == 0xBB &&
+			static_cast< unsigned char >( s[ 2 ] ) == 0xBF )
+		{
+			s.erase( 0, 3 );
+		}
+		// Unify newlines without turning CRLF into blank lines.
+		{
+			std::string uni;
+			uni.reserve( s.size() );
+			for( size_t i = 0; i < s.size(); ++i )
+			{
+				if( s[ i ] == '\r' )
+				{
+					if( i + 1 < s.size() && s[ i + 1 ] == '\n' )
+						continue;
+					uni.push_back( '\n' );
+				}
+				else
+					uni.push_back( s[ i ] );
+			}
+			s.swap( uni );
+		}
+		// Strip markdown fences: ```glsl ... ``` or ``` ... ```
+		auto stripFence = []( std::string& body ) {
+			const size_t startFence = body.find( "```" );
+			if( startFence == std::string::npos )
+				return;
+			size_t start = startFence + 3;
+			while( start < body.size() && body[ start ] != '\n' )
+				++start;
+			if( start < body.size() && body[ start ] == '\n' )
+				++start;
+			const size_t endFence = body.find( "```", start );
+			if( endFence == std::string::npos )
+				return;
+			body = body.substr( start, endFence - start );
+		};
+		stripFence( s );
 
+		// Drop host #version / precision — we inject our own header.
+		{
+			std::string out;
+			out.reserve( s.size() );
+			size_t i = 0;
+			while( i < s.size() )
+			{
+				size_t e = s.find( '\n', i );
+				if( e == std::string::npos )
+					e = s.size();
+				std::string line = s.substr( i, e - i );
+				std::string lower = line;
+				for( char& c : lower )
+					c = static_cast< char >( std::tolower( static_cast< unsigned char >( c ) ) );
+				const bool drop =
+					lower.find( "#version" ) != std::string::npos ||
+					lower.find( "precision " ) != std::string::npos;
+				if( !drop )
+				{
+					out.append( line );
+					out.push_back( '\n' );
+				}
+				i = ( e < s.size() ) ? e + 1 : e;
+			}
+			s.swap( out );
+		}
+
+		while( !s.empty() && ( s.back() == ' ' || s.back() == '\t' || s.back() == '\n' ) )
+			s.pop_back();
+		size_t start = 0;
+		while( start < s.size() && ( s[ start ] == ' ' || s[ start ] == '\t' || s[ start ] == '\n' ) )
+			++start;
+		if( start > 0 )
+			s = s.substr( start );
+		return s;
+	};
+
+	std::string code = normalizeLiveShaderSource( liveCode_ );
 	if( code.empty() )
 	{
-		FFGLLog::LogToHost(
-			"ShaderToy v4: Live GLSL empty — paste code, press Enter (or click away) to commit, then Apply" );
+		FFGLLog::LogToHost( "ShaderToy v4: Live GLSL empty — use Edit code, paste, Apply" );
 		return false;
 	}
 
+	// Soft failsafe: if there's no mainImage, wrap a bare color body when possible.
+	if( code.find( "mainImage" ) == std::string::npos )
+	{
+		if( code.find( "void main" ) != std::string::npos )
+		{
+			FFGLLog::LogToHost( "ShaderToy v4: code has void main() — prefer Shadertoy mainImage(out vec4, in vec2)" );
+		}
+		else
+		{
+			// Bare snippet forgiveness: treat as fragColor body.
+			code =
+				"void mainImage( out vec4 fragColor, in vec2 fragCoord )\n{\n"
+				+ code +
+				"\n}\n";
+			FFGLLog::LogToHost( "ShaderToy v4: wrapped paste in mainImage() (forgiveness)" );
+		}
+	}
+
 	liveCode_ = code;
-	if( !buildProgram( liveCode_ ) )
+	pushLiveCodeToHost();
+
+	// Same pipeline as Browse / Paste path: write a temp .glsl and load it.
+	std::string tempPath;
+#if defined( FFGL_WINDOWS )
+	char tmpDir[ MAX_PATH ] = {};
+	DWORD n = GetTempPathA( MAX_PATH, tmpDir );
+	if( n > 0 && n < MAX_PATH )
+		tempPath = std::string( tmpDir ) + "ShaderImporter_live.glsl";
+#else
+	tempPath = "/tmp/ShaderImporter_live.glsl";
+#endif
+	if( tempPath.empty() )
+	{
+		FFGLLog::LogToHost( "ShaderToy v4: could not resolve temp path for live Apply" );
+		return false;
+	}
+
+	{
+		std::ofstream out( tempPath, std::ios::binary );
+		if( !out )
+		{
+			FFGLLog::LogToHost( ( "ShaderToy v4: could not write " + tempPath ).c_str() );
+			return false;
+		}
+		out.write( code.data(), static_cast< std::streamsize >( code.size() ) );
+	}
+
+	const bool ok = loadShaderFile( tempPath );
+	if( !ok )
 	{
 		FFGLLog::LogToHost( "ShaderToy v4: live Apply failed — kept previous shader" );
-		pushLiveCodeToHost();
 		return false;
 	}
 
 	liveSourceActive_ = true;
-	// Live session: stop watching a file path so it can't overwrite this edit.
-	lastFileTime_ = filePath_.empty() ? 0 : fileMTime( filePath_ );
+	liveCode_ = code;
 	enterPresetMode();
 	pushLiveCodeToHost();
-	FFGLLog::LogToHost( "ShaderToy v4: live code applied (Params → Preset). Switch to Custom for knobs." );
+	FFGLLog::LogToHost(
+		"ShaderToy v4: live code applied via temp file (Params → Preset). Switch to Custom for knobs." );
 	return true;
 }
 
@@ -2326,6 +2447,20 @@ FFResult FFGLShadertoyLoader4::SetFloatParameter( unsigned int dwIndex, float va
 		if( value > 0.5f )
 			pendingApplyLive_ = true; // compile on GL thread in ProcessOpenGL only
 		break;
+	case PT_OPEN_EDITOR:
+		if( value > 0.5f )
+		{
+			// Modal editor is UI-thread safe; GL compile still waits for ProcessOpenGL.
+			std::string draft = liveCode_;
+			if( ShaderImporter_OpenLiveEditor( draft ) )
+			{
+				liveCode_ = std::move( draft );
+				pushLiveCodeToHost();
+				pendingApplyLive_ = true;
+				FFGLLog::LogToHost( "ShaderToy v4: editor Apply queued" );
+			}
+		}
+		break;
 	case PT_SPEED: speed_ = value; break;
 	case PT_SMOOTHING: smoothing_ = value; break;
 	case PT_PARAM_MODE:
@@ -2362,6 +2497,7 @@ float FFGLShadertoyLoader4::GetFloatParameter( unsigned int index )
 	{
 	case PT_RELOAD: return 0.0f;
 	case PT_APPLY_CODE: return 0.0f;
+	case PT_OPEN_EDITOR: return 0.0f;
 	case PT_SPEED: return speed_;
 	case PT_SMOOTHING: return smoothing_;
 	case PT_PARAM_MODE: return static_cast< float >( paramMode_ );

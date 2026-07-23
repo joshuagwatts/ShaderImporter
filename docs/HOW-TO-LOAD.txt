@@ -11,24 +11,18 @@ Add source: ShaderToy v4
 
 Load a shader
 -------------
-1. Browse shader, or Paste path (copy full file path → paste)
+1. Browse shader, or Paste path to a .glsl / .txt
 2. Params = Preset (defaults) or Custom (edit knobs)
 
 Live edit (under Knobs)
 -----------------------
-1. Open the Knobs section — Live GLSL should show the loaded shader source
-2. Edit / paste Image-pass GLSL (or start from empty and paste only)
-3. Press Enter in the text field (or click away) so Resolume commits the text
-4. Hit Apply code
-   - Params switches to Preset
-   - Switch Params → Custom to edit knobs for that shader
-   - Failed Apply keeps the previous working shader
+Resolume's built-in text box cannot hold a real shader (one line / truncates).
 
-If it fails
------------
-- Help → About: Arena/Avenue 6+, 64-bit
-- Plugin in Documents/Resolume Arena/Extra Effects
-- Windows: Unblock the DLL if needed (Properties → Unblock)
-- Mac: Right-click .bundle → Open, or re-run install.sh
-- Red/dark frame = compile fail — fix Live GLSL or reload from path
-- Paste path must be a real file, not a folder or zip
+1. Knobs → Edit code  (multi-line window, ~12 lines visible, scroll for more)
+2. Paste Shadertoy Image-pass GLSL
+3. Click Apply in that window
+   - Uses the same pipeline as loading a .txt (temp file failsafe)
+   - Params → Preset; switch to Custom for knobs
+   - Forgiveness: strips ``` fences, #version/precision; can wrap bare snippets
+
+Apply code in Resolume re-applies whatever is already loaded into the editor buffer.
