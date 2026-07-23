@@ -262,7 +262,7 @@ FFGLShadertoyLoader4::FFGLShadertoyLoader4() :
 		SetParamVisibility( id, false, false ); // start in Preset — knobs hidden
 	}
 
-	// Live edit sits at the bottom of Knobs — Apply compiles (typing alone won't break the show).
+	// Live edit sits at the bottom of Knobs — Apply compiles (press Enter in the text field first to commit).
 	SetParamInfo( PT_LIVE_CODE, "Live GLSL", FF_TYPE_TEXT, "" );
 	SetParamInfof( PT_APPLY_CODE, "Apply code", FF_TYPE_EVENT );
 	SetParamGroup( PT_LIVE_CODE, "Knobs" );
@@ -328,7 +328,7 @@ void FFGLShadertoyLoader4::releaseProgram()
 
 std::string FFGLShadertoyLoader4::makeProgramCacheKey() const
 {
-	const std::string ver = ":v410";
+	const std::string ver = ":v411";
 	if( filePath_.empty() )
 		return std::string( "__builtin__:" ) + std::to_string( lastFileTime_ ) + ver;
 	return filePath_ + ":" + std::to_string( lastFileTime_ ) + ver;
@@ -1100,6 +1100,55 @@ void FFGLShadertoyLoader4::applyDynamicParamUI()
 	}
 	resetKnobsToDefaults();
 	applyParamModeUI();
+	pushLiveCodeToHost();
+}
+
+void FFGLShadertoyLoader4::pushLiveCodeToHost()
+{
+	// Tell Resolume to re-query GetTextParameter so Live GLSL shows the loaded source.
+	RaiseParamEvent( PT_LIVE_CODE, FF_EVENT_FLAG_VALUE );
+}
+
+void FFGLShadertoyLoader4::enterPresetMode()
+{
+	paramMode_ = 0;
+	applyParamModeUI();
+	RaiseParamEvent( PT_PARAM_MODE, FF_EVENT_FLAG_VALUE );
+}
+
+bool FFGLShadertoyLoader4::applyLiveCodeNow()
+{
+	std::string code = liveCode_;
+	while( !code.empty() && ( code.back() == ' ' || code.back() == '\t' || code.back() == '\r' || code.back() == '\n' ) )
+		code.pop_back();
+	size_t start = 0;
+	while( start < code.size() && ( code[ start ] == ' ' || code[ start ] == '\t' || code[ start ] == '\r' || code[ start ] == '\n' ) )
+		++start;
+	if( start > 0 )
+		code = code.substr( start );
+
+	if( code.empty() )
+	{
+		FFGLLog::LogToHost(
+			"ShaderToy v4: Live GLSL empty — paste code, press Enter (or click away) to commit, then Apply" );
+		return false;
+	}
+
+	liveCode_ = code;
+	if( !buildProgram( liveCode_ ) )
+	{
+		FFGLLog::LogToHost( "ShaderToy v4: live Apply failed — kept previous shader" );
+		pushLiveCodeToHost();
+		return false;
+	}
+
+	liveSourceActive_ = true;
+	// Live session: stop watching a file path so it can't overwrite this edit.
+	lastFileTime_ = filePath_.empty() ? 0 : fileMTime( filePath_ );
+	enterPresetMode();
+	pushLiveCodeToHost();
+	FFGLLog::LogToHost( "ShaderToy v4: live code applied (Params → Preset). Switch to Custom for knobs." );
+	return true;
 }
 
 void FFGLShadertoyLoader4::applyParamModeUI()
@@ -2021,6 +2070,7 @@ bool FFGLShadertoyLoader4::buildProgram( const std::string& userCode )
 	compileLog_.clear();
 	smoothInit_ = false;
 	liveCode_ = userCode;
+	pushLiveCodeToHost();
 	publishSharedProgram( makeProgramCacheKey() );
 	return true;
 }
@@ -2053,12 +2103,15 @@ bool FFGLShadertoyLoader4::loadShaderFile( const std::string& path )
 	liveCode_ = code;
 	liveSourceActive_ = false;
 	lastFileTime_ = fileMTime( normalized );
+	pushLiveCodeToHost();
+	bool ok = false;
 	if( tryAcquireSharedProgram( makeProgramCacheKey() ) )
-	{
-		// Shared program may not refresh liveCode_ — keep file contents in the editor.
-		return true;
-	}
-	return buildProgram( code );
+		ok = true;
+	else
+		ok = buildProgram( code );
+	if( ok )
+		enterPresetMode();
+	return ok;
 }
 
 FFResult FFGLShadertoyLoader4::InitGL( const FFGLViewportStruct* vp )
@@ -2093,16 +2146,7 @@ FFResult FFGLShadertoyLoader4::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	if( pendingApplyLive_ )
 	{
 		pendingApplyLive_ = false;
-		if( !liveCode_.empty() )
-		{
-			if( buildProgram( liveCode_ ) )
-			{
-				liveSourceActive_ = true;
-				FFGLLog::LogToHost( "ShaderToy v4: live code applied" );
-			}
-			else
-				FFGLLog::LogToHost( "ShaderToy v4: live Apply failed — kept previous shader" );
-		}
+		applyLiveCodeNow();
 	}
 
 	if( pendingReload_ )
@@ -2280,7 +2324,17 @@ FFResult FFGLShadertoyLoader4::SetFloatParameter( unsigned int dwIndex, float va
 		break;
 	case PT_APPLY_CODE:
 		if( value > 0.5f )
-			pendingApplyLive_ = true;
+		{
+			if( !applyLiveCodeNow() )
+			{
+				// Defer only when we have code (GL may not be ready yet).
+				std::string probe = liveCode_;
+				while( !probe.empty() && ( probe.back() == ' ' || probe.back() == '\t' || probe.back() == '\r' || probe.back() == '\n' ) )
+					probe.pop_back();
+				if( !probe.empty() )
+					pendingApplyLive_ = true;
+			}
+		}
 		break;
 	case PT_SPEED: speed_ = value; break;
 	case PT_SMOOTHING: smoothing_ = value; break;
@@ -2337,7 +2391,23 @@ FFResult FFGLShadertoyLoader4::SetTextParameter( unsigned int dwIndex, const cha
 {
 	if( dwIndex == PT_LIVE_CODE )
 	{
-		liveCode_ = value ? value : "";
+		std::string incoming = value ? value : "";
+		// Resolume sometimes pushes an empty string when the text field hasn't been committed yet.
+		// Don't wipe a loaded / previously pasted shader with a spurious empty set.
+		if( incoming.empty() && liveCode_.size() > 32 )
+		{
+			pushLiveCodeToHost();
+			return FF_SUCCESS;
+		}
+		liveCode_ = std::move( incoming );
+		// Strip UTF-8 BOM if pasted from Notepad
+		if( liveCode_.size() >= 3 &&
+			static_cast< unsigned char >( liveCode_[ 0 ] ) == 0xEF &&
+			static_cast< unsigned char >( liveCode_[ 1 ] ) == 0xBB &&
+			static_cast< unsigned char >( liveCode_[ 2 ] ) == 0xBF )
+		{
+			liveCode_.erase( 0, 3 );
+		}
 		return FF_SUCCESS;
 	}
 	if( dwIndex == PT_FILE_PATH || dwIndex == PT_PATH_TEXT )

@@ -24,7 +24,7 @@ namespace ShaderImporterBeta_2v
     {
         public const string Product = "ShaderImporter";
         public const string Tagline = "ShaderToy for Resolume 6+";
-        public const string Version = "2.1.0";
+        public const string Version = "2.1.1";
         public const string PluginFile = "ShadertoyLoader4.dll";
         public const string PluginDisplay = "ShaderToy v4";
 

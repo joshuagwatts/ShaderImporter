@@ -16,11 +16,13 @@ Load a shader
 
 Live edit (under Knobs)
 -----------------------
-1. Open the Knobs section
-2. Live GLSL — paste / edit Image-pass code
-3. Hit Apply code
-   Typing alone does not recompile — only Apply does.
-   If Apply fails, the previous working shader stays up.
+1. Open the Knobs section — Live GLSL should show the loaded shader source
+2. Edit / paste Image-pass GLSL (or start from empty and paste only)
+3. Press Enter in the text field (or click away) so Resolume commits the text
+4. Hit Apply code
+   - Params switches to Preset
+   - Switch Params → Custom to edit knobs for that shader
+   - Failed Apply keeps the previous working shader
 
 If it fails
 -----------

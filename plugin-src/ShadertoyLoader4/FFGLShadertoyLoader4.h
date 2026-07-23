@@ -99,6 +99,9 @@ private:
 	float smoothToward( float cur, float target, float dt, float tauScale = 1.0f ) const;
 
 	void applyDynamicParamUI();
+	void pushLiveCodeToHost();
+	void enterPresetMode();
+	bool applyLiveCodeNow();
 	int maxKnobCountValue() const;
 	void releaseProgramRef();
 	std::string makeProgramCacheKey() const;
