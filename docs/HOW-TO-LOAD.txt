@@ -9,28 +9,24 @@ Mac: unzip ShaderImporter-Mac.zip → in Terminal run ./install.sh
 Then quit Resolume completely → reopen Resolume 6+
 Add source: ShaderToy v4
 
-First test
-----------
-1. Params should be on Preset (Shadertoy defaults + Speed/Camera)
-2. Sample → Apollonian
-3. Switch Params → Custom to edit harvested knobs (start at author defaults)
+Load a shader
+-------------
+1. Browse shader, or Paste path (copy full file path → paste)
+2. Params = Preset (defaults) or Custom (edit knobs)
 
-Load a Shadertoy shader
+Live edit (under Knobs)
 -----------------------
-1. Open a shader on https://www.shadertoy.com/
-2. Copy the Image-pass GLSL into a .glsl or .txt file
-3. In ShaderToy v4:
-   - Browse shader, or
-   - Paste path (copy the full file path → paste)
-
-Samples install to:
-  Documents/ShaderImporter Samples/
+1. Open the Knobs section
+2. Live GLSL — paste / edit Image-pass code
+3. Hit Apply code
+   Typing alone does not recompile — only Apply does.
+   If Apply fails, the previous working shader stays up.
 
 If it fails
 -----------
 - Help → About: Arena/Avenue 6+, 64-bit
-- Plugin file in Documents/Resolume Arena/Extra Effects
+- Plugin in Documents/Resolume Arena/Extra Effects
 - Windows: Unblock the DLL if needed (Properties → Unblock)
-- Mac: Right-click .bundle → Open, or re-run install.sh (clears quarantine)
-- Red/dark frame = compile fail — try Apollonian first
+- Mac: Right-click .bundle → Open, or re-run install.sh
+- Red/dark frame = compile fail — fix Live GLSL or reload from path
 - Paste path must be a real file, not a folder or zip

@@ -19,10 +19,6 @@ $fx = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFrame
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 
 $res = @( "/resource:`"$Dll`",ShadertoyLoader4.dll" )
-foreach ($s in @('apollonian.glsl','kaleido-raymarch.glsl')) {
-  $p = Join-Path $Root "payload\shaders\$s"
-  if (Test-Path $p) { $res += "/resource:`"$p`",$s" }
-}
 
 $refs = @(
   "/reference:`"$fx\System.dll`"",

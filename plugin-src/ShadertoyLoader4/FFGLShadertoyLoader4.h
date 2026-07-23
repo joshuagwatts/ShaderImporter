@@ -104,19 +104,21 @@ private:
 	std::string makeProgramCacheKey() const;
 	bool tryAcquireSharedProgram( const std::string& key );
 	void publishSharedProgram( const std::string& key );
-	std::string samplesDirectory() const;
-	std::string sampleFilePath( int sampleIndex ) const;
 	void queueLoadPath( const std::string& path );
 	static std::string normalizeShaderPath( const std::string& raw );
 	bool readShaderFile( const std::string& path, std::string& outCode, std::string& err ) const;
 
 	std::string filePath_;
 	std::string pathText_;
-	int sampleIndex_ = 0;
+	std::string liveCode_;
+	bool liveSourceActive_ = false;
+	bool pendingApplyLive_ = false;
 	int paramMode_ = 0; // 0 = Preset, 1 = Custom
 	std::string programCacheKey_;
 	bool holdsSharedProgram_ = false;
 	char textReturnBuf_[ 2048 ] = {};
+	// Large buffer so GetTextParameter can hand Resolume a full Live GLSL view when possible.
+	std::string liveCodeGetBuf_;
 	float speed_ = 1.0f;
 	float zoom_ = 1.0f;
 	float panX_ = 0.0f;

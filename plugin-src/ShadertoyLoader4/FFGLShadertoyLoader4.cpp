@@ -17,24 +17,18 @@
 #endif
 
 using namespace ffglex;
-
-#if defined( FFGL_WINDOWS )
-static const char kPathSep = '\\';
-#else
-static const char kPathSep = '/';
-#endif
-
 enum ParamType : FFUInt32
 {
 	PT_FILE_PATH = 0,   // Resolume file browser (host-owned; flaky on some versions)
 	PT_PATH_TEXT,       // Paste full path — always works when browser fails
-	PT_SAMPLE,          // One-click samples from Documents\ShaderImporter Samples
 	PT_RELOAD,
 	PT_SPEED,
 	PT_SMOOTHING,
 	PT_PARAM_MODE,      // Preset (Shadertoy defaults) vs Custom (live knobs)
 	PT_PARAM_BASE,
-	PT_ZOOM       = PT_PARAM_BASE + FFGLShadertoyLoader4::kNumParams,
+	PT_LIVE_CODE  = PT_PARAM_BASE + FFGLShadertoyLoader4::kNumParams, // tucked under Knobs
+	PT_APPLY_CODE,
+	PT_ZOOM,
 	PT_PAN_X,
 	PT_PAN_Y,
 	PT_ROTATE,
@@ -49,10 +43,10 @@ static CFFGLPluginInfo PluginInfo(
 	"ShaderToy v4",
 	2,
 	1,
-	6,
-	0,
+	2,
+	1,
 	FF_SOURCE,
-	"Load Shadertoy GLSL — Preset defaults or Custom knobs",
+	"Load Shadertoy GLSL — Browse, Paste path, or live-edit under Knobs",
 	"FFGL"
 );
 
@@ -239,16 +233,11 @@ FFGLShadertoyLoader4::FFGLShadertoyLoader4() :
 	};
 	SetFileParamInfo( PT_FILE_PATH, "Browse shader", exts, "" );
 	SetParamInfo( PT_PATH_TEXT, "Paste path", FF_TYPE_TEXT, "" );
-	SetOptionParamInfo( PT_SAMPLE, "Sample", 3, 0.0f );
-	SetParamElementInfo( PT_SAMPLE, 0, "(none)", 0.0f );
-	SetParamElementInfo( PT_SAMPLE, 1, "Apollonian", 1.0f );
-	SetParamElementInfo( PT_SAMPLE, 2, "Kaleido", 2.0f );
 	SetParamInfof( PT_RELOAD, "Reload", FF_TYPE_EVENT );
 	SetParamInfo( PT_SPEED, "Speed", FF_TYPE_STANDARD, 1.0f );
 	SetParamRange( PT_SPEED, 0.0f, 32.0f );
 	SetParamGroup( PT_FILE_PATH, "Shader" );
 	SetParamGroup( PT_PATH_TEXT, "Shader" );
-	SetParamGroup( PT_SAMPLE, "Shader" );
 	SetParamGroup( PT_RELOAD, "Shader" );
 	SetParamGroup( PT_SPEED, "Shader" );
 
@@ -272,6 +261,12 @@ FFGLShadertoyLoader4::FFGLShadertoyLoader4() :
 		SetParamGroup( id, "Knobs" );
 		SetParamVisibility( id, false, false ); // start in Preset — knobs hidden
 	}
+
+	// Live edit sits at the bottom of Knobs — Apply compiles (typing alone won't break the show).
+	SetParamInfo( PT_LIVE_CODE, "Live GLSL", FF_TYPE_TEXT, "" );
+	SetParamInfof( PT_APPLY_CODE, "Apply code", FF_TYPE_EVENT );
+	SetParamGroup( PT_LIVE_CODE, "Knobs" );
+	SetParamGroup( PT_APPLY_CODE, "Knobs" );
 
 	SetParamInfo( PT_ZOOM, "Zoom", FF_TYPE_STANDARD, 1.0f );
 	SetParamRange( PT_ZOOM, 0.1f, 10.0f );
@@ -333,7 +328,7 @@ void FFGLShadertoyLoader4::releaseProgram()
 
 std::string FFGLShadertoyLoader4::makeProgramCacheKey() const
 {
-	const std::string ver = ":v408";
+	const std::string ver = ":v410";
 	if( filePath_.empty() )
 		return std::string( "__builtin__:" ) + std::to_string( lastFileTime_ ) + ver;
 	return filePath_ + ":" + std::to_string( lastFileTime_ ) + ver;
@@ -426,57 +421,6 @@ bool FFGLShadertoyLoader4::readShaderFile( const std::string& path, std::string&
 		return false;
 	}
 	return true;
-}
-
-std::string FFGLShadertoyLoader4::samplesDirectory() const
-{
-#if defined( FFGL_WINDOWS )
-	char profile[ MAX_PATH ] = {};
-	DWORD n = GetEnvironmentVariableA( "USERPROFILE", profile, MAX_PATH );
-	if( n == 0 || n >= MAX_PATH )
-		return {};
-	const std::string base( profile );
-	const char* tails[] = {
-		"\\Documents\\ShaderImporter Samples",
-		"\\OneDrive\\Documents\\ShaderImporter Samples",
-		"\\OneDrive - Personal\\Documents\\ShaderImporter Samples"
-	};
-	for( const char* t : tails )
-	{
-		std::string cand = base + t;
-		if( dirExists( cand ) )
-			return cand;
-	}
-	return base + "\\Documents\\ShaderImporter Samples";
-#else
-	const char* home = std::getenv( "HOME" );
-	if( !home || !*home )
-		return {};
-	const std::string base( home );
-	const char* tails[] = {
-		"/Documents/ShaderImporter Samples",
-		"/Library/Mobile Documents/com~apple~CloudDocs/Documents/ShaderImporter Samples"
-	};
-	for( const char* t : tails )
-	{
-		std::string cand = base + t;
-		if( dirExists( cand ) )
-			return cand;
-	}
-	return base + "/Documents/ShaderImporter Samples";
-#endif
-}
-
-std::string FFGLShadertoyLoader4::sampleFilePath( int sampleIndex ) const
-{
-	const std::string dir = samplesDirectory();
-	if( dir.empty() )
-		return {};
-	if( sampleIndex == 1 )
-		return dir + kPathSep + "apollonian.glsl";
-	if( sampleIndex == 2 )
-		return dir + kPathSep + "kaleido-raymarch.glsl";
-	return {};
 }
 
 void FFGLShadertoyLoader4::queueLoadPath( const std::string& path )
@@ -2076,6 +2020,7 @@ bool FFGLShadertoyLoader4::buildProgram( const std::string& userCode )
 	hasError_ = false;
 	compileLog_.clear();
 	smoothInit_ = false;
+	liveCode_ = userCode;
 	publishSharedProgram( makeProgramCacheKey() );
 	return true;
 }
@@ -2105,9 +2050,14 @@ bool FFGLShadertoyLoader4::loadShaderFile( const std::string& path )
 
 	filePath_ = normalized;
 	pathText_ = normalized;
+	liveCode_ = code;
+	liveSourceActive_ = false;
 	lastFileTime_ = fileMTime( normalized );
 	if( tryAcquireSharedProgram( makeProgramCacheKey() ) )
+	{
+		// Shared program may not refresh liveCode_ — keep file contents in the editor.
 		return true;
+	}
 	return buildProgram( code );
 }
 
@@ -2140,6 +2090,21 @@ FFResult FFGLShadertoyLoader4::InitGL( const FFGLViewportStruct* vp )
 
 FFResult FFGLShadertoyLoader4::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 {
+	if( pendingApplyLive_ )
+	{
+		pendingApplyLive_ = false;
+		if( !liveCode_.empty() )
+		{
+			if( buildProgram( liveCode_ ) )
+			{
+				liveSourceActive_ = true;
+				FFGLLog::LogToHost( "ShaderToy v4: live code applied" );
+			}
+			else
+				FFGLLog::LogToHost( "ShaderToy v4: live Apply failed — kept previous shader" );
+		}
+	}
+
 	if( pendingReload_ )
 	{
 		filePath_ = pendingPath_;
@@ -2147,7 +2112,7 @@ FFResult FFGLShadertoyLoader4::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 		pendingReload_ = false;
 	}
 
-	if( !filePath_.empty() && ++reloadCheckCounter_ >= 20 )
+	if( !liveSourceActive_ && !filePath_.empty() && ++reloadCheckCounter_ >= 20 )
 	{
 		reloadCheckCounter_ = 0;
 		long long mt = fileMTime( filePath_ );
@@ -2305,29 +2270,17 @@ FFResult FFGLShadertoyLoader4::SetFloatParameter( unsigned int dwIndex, float va
 {
 	switch( dwIndex )
 	{
-	case PT_SAMPLE:
-	{
-		const int idx = static_cast< int >( value + 0.5f );
-		sampleIndex_ = idx;
-		if( idx > 0 )
-		{
-			const std::string samplePath = sampleFilePath( idx );
-			if( !samplePath.empty() )
-			{
-				queueLoadPath( samplePath );
-				FFGLLog::LogToHost( ( "ShaderToy v4: loading sample " + samplePath ).c_str() );
-			}
-			else
-				FFGLLog::LogToHost( "ShaderToy v4: sample folder missing — re-run installer or paste a path" );
-		}
-		break;
-	}
 	case PT_RELOAD:
 		if( value > 0.5f )
 		{
 			pendingPath_ = filePath_;
 			pendingReload_ = true;
+			liveSourceActive_ = false;
 		}
+		break;
+	case PT_APPLY_CODE:
+		if( value > 0.5f )
+			pendingApplyLive_ = true;
 		break;
 	case PT_SPEED: speed_ = value; break;
 	case PT_SMOOTHING: smoothing_ = value; break;
@@ -2363,8 +2316,8 @@ float FFGLShadertoyLoader4::GetFloatParameter( unsigned int index )
 {
 	switch( index )
 	{
-	case PT_SAMPLE: return static_cast< float >( sampleIndex_ );
 	case PT_RELOAD: return 0.0f;
+	case PT_APPLY_CODE: return 0.0f;
 	case PT_SPEED: return speed_;
 	case PT_SMOOTHING: return smoothing_;
 	case PT_PARAM_MODE: return static_cast< float >( paramMode_ );
@@ -2382,6 +2335,11 @@ float FFGLShadertoyLoader4::GetFloatParameter( unsigned int index )
 
 FFResult FFGLShadertoyLoader4::SetTextParameter( unsigned int dwIndex, const char* value )
 {
+	if( dwIndex == PT_LIVE_CODE )
+	{
+		liveCode_ = value ? value : "";
+		return FF_SUCCESS;
+	}
 	if( dwIndex == PT_FILE_PATH || dwIndex == PT_PATH_TEXT )
 	{
 		std::string newPath = value ? value : "";
@@ -2389,6 +2347,7 @@ FFResult FFGLShadertoyLoader4::SetTextParameter( unsigned int dwIndex, const cha
 		pathText_ = newPath;
 		if( !newPath.empty() )
 		{
+			liveSourceActive_ = false;
 			queueLoadPath( newPath );
 			FFGLLog::LogToHost( ( "ShaderToy v4: path set → " + newPath ).c_str() );
 		}
@@ -2400,6 +2359,16 @@ FFResult FFGLShadertoyLoader4::SetTextParameter( unsigned int dwIndex, const cha
 char* FFGLShadertoyLoader4::GetTextParameter( unsigned int dwIndex )
 {
 	textReturnBuf_[ 0 ] = 0;
+	if( dwIndex == PT_LIVE_CODE )
+	{
+		liveCodeGetBuf_ = liveCode_;
+		if( liveCodeGetBuf_.empty() )
+		{
+			textReturnBuf_[ 0 ] = 0;
+			return textReturnBuf_;
+		}
+		return const_cast< char* >( liveCodeGetBuf_.c_str() );
+	}
 	if( dwIndex == PT_FILE_PATH || dwIndex == PT_PATH_TEXT )
 	{
 		const std::string& src = filePath_.empty() ? pathText_ : filePath_;

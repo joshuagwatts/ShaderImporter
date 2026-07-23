@@ -22,20 +22,19 @@ Then quit Resolume fully → reopen → add source **ShaderToy v4**.
 
 Ignore anything labeled **Source code** on the release page.
 
-Same zips are what you upload to Gumroad.
+## Use
 
-## Load shaders
-
-Shaders come from [Shadertoy](https://www.shadertoy.com/). Save the Image-pass GLSL as a `.glsl` or `.txt` file, then use **Sample**, **Browse**, or **Paste path** in the plugin.
-
-See [docs/HOW-TO-LOAD.txt](docs/HOW-TO-LOAD.txt).
+1. **Browse** or **Paste path** to a Shadertoy Image-pass `.glsl` / `.txt`
+2. **Params**: Preset (author defaults) or Custom (edit knobs)
+3. Optional live edit: open **Knobs** → **Live GLSL** → **Apply code**  
+   (typing alone does not recompile — only Apply does; failed Apply keeps the last good shader)
 
 ## Repo
 
 ```
 plugin-src/     Plugin source
 vendor/         FFGL SDK (for Mac CI build)
-payload/        Windows DLL + sample GLSL
+payload/        Windows DLL (+ optional test GLSL)
 installer/      Windows + Mac installers
 dist/           Built Windows Setup.exe + zip
 docs/           How-to + compatibility
@@ -52,4 +51,4 @@ Mac `.bundle` builds on GitHub Actions (see `.github/workflows/build-mac.yml`).
 
 ## License
 
-Beta — all rights reserved. Sample GLSL is for testing; respect each shader’s Shadertoy license if you redistribute individual looks.
+Beta — all rights reserved. Respect each shader’s Shadertoy license if you redistribute individual looks.

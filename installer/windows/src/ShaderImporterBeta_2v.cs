@@ -24,7 +24,7 @@ namespace ShaderImporterBeta_2v
     {
         public const string Product = "ShaderImporter";
         public const string Tagline = "ShaderToy for Resolume 6+";
-        public const string Version = "2.0.7-beta";
+        public const string Version = "2.1.0";
         public const string PluginFile = "ShadertoyLoader4.dll";
         public const string PluginDisplay = "ShaderToy v4";
 
@@ -172,7 +172,6 @@ namespace ShaderImporterBeta_2v
     internal class InstallerForm : Form
     {
         readonly CheckedListBox _list;
-        readonly CheckBox _sampleChk;
         readonly Label _status;
         readonly List<InstallTarget> _targets = new List<InstallTarget>();
 
@@ -251,24 +250,13 @@ namespace ShaderImporterBeta_2v
             browse.Click += (s, e) => BrowseFolder();
             Controls.Add(browse);
 
-            _sampleChk = new CheckBox
-            {
-                Text = "Install sample shaders → Documents\\ShaderImporter Samples  (needed for Sample dropdown)",
-                Checked = true,
-                ForeColor = Brand.Muted,
-                Location = new Point(28, 400),
-                Size = new Size(664, 24),
-                FlatStyle = FlatStyle.Flat
-            };
-            Controls.Add(_sampleChk);
-
             Controls.Add(new Label
             {
-                Text = "After install: restart Resolume → add ShaderToy v4 as a SOURCE → Sample: Apollonian\n"
-                     + "If Browse does nothing: Paste path (Shift+Right-click file → Copy as path).",
+                Text = "After install: restart Resolume → add ShaderToy v4 as a SOURCE\n"
+                     + "Load via Browse or Paste path. Live GLSL is under the Knobs section (Apply code).",
                 ForeColor = Brand.Muted,
-                Location = new Point(28, 432),
-                Size = new Size(660, 40)
+                Location = new Point(28, 400),
+                Size = new Size(660, 48)
             });
 
             _status = new Label
@@ -277,18 +265,18 @@ namespace ShaderImporterBeta_2v
                     ? "Found " + _list.Items.Count + " Resolume 6+ location(s)."
                     : "No folder found — Browse to Documents\\Resolume Arena\\Extra Effects",
                 ForeColor = Brand.Muted,
-                Location = new Point(28, 478),
+                Location = new Point(28, 460),
                 Size = new Size(420, 24)
             };
             Controls.Add(_status);
 
-            var install = MakeButton("Install", 510, 492, 100);
+            var install = MakeButton("Install", 510, 480, 100);
             install.BackColor = Brand.Accent;
             install.ForeColor = Color.FromArgb(10, 16, 20);
             install.Click += (s, e) => DoInstall();
             Controls.Add(install);
 
-            var close = MakeButton("Close", 620, 492, 72);
+            var close = MakeButton("Close", 620, 480, 72);
             close.Click += (s, e) => Close();
             Controls.Add(close);
         }
@@ -359,27 +347,12 @@ namespace ShaderImporterBeta_2v
                     installed.Add(dest);
                 }
 
-                string sampleDir = null;
-                if (_sampleChk.Checked)
-                {
-                    sampleDir = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                        "ShaderImporter Samples");
-                    Directory.CreateDirectory(sampleDir);
-                    foreach (var name in new[] { "apollonian.glsl", "kaleido-raymarch.glsl" })
-                    {
-                        if (!Payload.HasEmbedded(name)) continue;
-                        File.WriteAllBytes(Path.Combine(sampleDir, name), Payload.ReadEmbedded(name));
-                    }
-                }
-
                 var msg = "Installed " + Brand.PluginDisplay + ":\n\n" + string.Join("\n", installed);
-                if (sampleDir != null) msg += "\n\nSamples:\n" + sampleDir;
                 msg += "\n\n1. Quit Resolume completely\n"
                      + "2. Reopen Resolume 6+\n"
                      + "3. Add source: " + Brand.PluginDisplay + "\n"
-                     + "4. Sample → Apollonian  (or Paste path to a .glsl/.txt)\n"
-                     + "5. Knobs should rename to shader params";
+                     + "4. Browse or Paste path to a Shadertoy .glsl/.txt\n"
+                     + "5. Optional: Knobs → Live GLSL → Apply code";
 
                 MessageBox.Show(this, msg, Brand.Product, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 _status.Text = "Done. Restart Resolume.";

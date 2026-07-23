@@ -12,4 +12,3 @@ Plugin: ShadertoyLoader4 (ShaderToy v4 / STO4)
   Mac: ShadertoyLoader4.bundle
 
 Installs to: Documents/<Resolume product>/Extra Effects
-Samples: Documents/ShaderImporter Samples/

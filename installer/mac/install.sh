@@ -17,14 +17,6 @@ if [[ -z "$BUNDLE" ]]; then
   exit 1
 fi
 
-SAMPLES_SRC=""
-for candidate in \
-  "$SCRIPT_DIR/samples" \
-  "$SCRIPT_DIR/payload/shaders"
-do
-  if [[ -d "$candidate" ]]; then SAMPLES_SRC="$candidate"; break; fi
-done
-
 candidates=()
 for docs in "$HOME/Documents" "$HOME/Library/Mobile Documents/com~apple~CloudDocs/Documents"; do
   [[ -d "$docs" ]] || continue
@@ -48,7 +40,6 @@ for docs in "$HOME/Documents" "$HOME/Library/Mobile Documents/com~apple~CloudDoc
   done
 done
 
-# unique
 mapfile -t candidates < <(printf '%s\n' "${candidates[@]}" | awk 'NF' | sort -u)
 
 echo "ShaderImporter — Mac installer"
@@ -86,13 +77,6 @@ for dest_dir in "${candidates[@]}"; do
   echo "Installed → $dest"
 done
 
-if [[ -n "$SAMPLES_SRC" ]]; then
-  sample_dest="$HOME/Documents/ShaderImporter Samples"
-  mkdir -p "$sample_dest"
-  cp -f "$SAMPLES_SRC"/*.glsl "$sample_dest/" 2>/dev/null || true
-  echo "Samples → $sample_dest"
-fi
-
 echo
 echo "Restart Resolume 6+, then add source: ShaderToy v4"
-echo "Use Sample, Browse, or Paste path."
+echo "Browse or Paste path. Live GLSL is under Knobs (Apply code)."

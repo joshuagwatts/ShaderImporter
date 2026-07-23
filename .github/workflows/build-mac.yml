@@ -43,11 +43,10 @@ jobs:
         run: |
           STAGE=dist/_mac
           rm -rf "$STAGE" dist/ShaderImporter-Mac.zip
-          mkdir -p "$STAGE/samples" dist
+          mkdir -p "$STAGE" dist
           cp -R "${{ steps.bundle.outputs.path }}" "$STAGE/"
           cp installer/mac/install.sh "$STAGE/install.sh"
           chmod +x "$STAGE/install.sh"
-          cp payload/shaders/*.glsl "$STAGE/samples/"
           VERSION=$(tr -d '[:space:]' < VERSION)
           printf '%s\n' \
             "ShaderImporter ${VERSION} (Mac)" \
@@ -57,7 +56,8 @@ jobs:
             "2. Run:  ./install.sh" \
             "3. Quit Resolume completely, reopen Resolume 6+" \
             "4. Add source: ShaderToy v4" \
-            "5. Sample -> Apollonian  (or Paste path to a .glsl / .txt)" \
+            "5. Browse or Paste path to a .glsl / .txt" \
+            "6. Optional: Knobs -> Live GLSL -> Apply code" \
             "" \
             "If macOS blocks the plugin: Right-click the .bundle -> Open" \
             "(or re-run install.sh which clears quarantine)." \
