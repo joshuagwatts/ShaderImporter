@@ -328,7 +328,7 @@ void FFGLShadertoyLoader4::releaseProgram()
 
 std::string FFGLShadertoyLoader4::makeProgramCacheKey() const
 {
-	const std::string ver = ":v411";
+	const std::string ver = ":v412";
 	if( filePath_.empty() )
 		return std::string( "__builtin__:" ) + std::to_string( lastFileTime_ ) + ver;
 	return filePath_ + ":" + std::to_string( lastFileTime_ ) + ver;
@@ -2324,17 +2324,7 @@ FFResult FFGLShadertoyLoader4::SetFloatParameter( unsigned int dwIndex, float va
 		break;
 	case PT_APPLY_CODE:
 		if( value > 0.5f )
-		{
-			if( !applyLiveCodeNow() )
-			{
-				// Defer only when we have code (GL may not be ready yet).
-				std::string probe = liveCode_;
-				while( !probe.empty() && ( probe.back() == ' ' || probe.back() == '\t' || probe.back() == '\r' || probe.back() == '\n' ) )
-					probe.pop_back();
-				if( !probe.empty() )
-					pendingApplyLive_ = true;
-			}
-		}
+			pendingApplyLive_ = true; // compile on GL thread in ProcessOpenGL only
 		break;
 	case PT_SPEED: speed_ = value; break;
 	case PT_SMOOTHING: smoothing_ = value; break;
